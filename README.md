@@ -1,6 +1,6 @@
-# Dizi TV · Dodaj listu
+# Dizi TV · Liste na uređaju
 
-Web stranica za slanje IPTV liste (Xtream, M3U, Stalker) na Dizi TV uređaj (Android, LG, Windows) pomoću koda uređaja.
+Web stranica za IPTV liste (Xtream, M3U, Stalker) na Dizi TV uređaju (Android, LG, Windows): pomoću koda uređaja prikazuje liste i omogućava dodavanje, izmenu, osvežavanje i brisanje.
 
 Adresa: https://adissmailji.github.io/dizitv
 

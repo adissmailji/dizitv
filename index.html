@@ -3,20 +3,21 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Dizi TV · Dodaj listu</title>
+<title>Dizi TV · Liste na uređaju</title>
 <style>
-/* Dizi TV "Dodaj listu": the user types the device code shown in Dizi TV and a list; the page encrypts it for that device
-   (P-256 ECDH + HKDF-SHA256 + AES-256-GCM over gzip, same as the app) and posts it through ntfy.sh. Nothing is stored here. */
-:root{color-scheme:light dark;--bg:light-dark(#f4f7f6,#0b1513);--panel:light-dark(#ffffff,#13211e);--ink:light-dark(#10201c,#e8f3f0);--mut:light-dark(#5b6f6a,#93aaa4);--acc:#1fbf98;--acc2:light-dark(#0e8f70,#5fe0bd);--line:light-dark(#d9e3e0,#24332f);--err:light-dark(#c62828,#ff7a7a)}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+/* Dizi TV web page: the user types the device code shown in Dizi TV, then sees the device's lists and can add, edit, refresh
+   or delete them. Every request is encrypted for that device (P-256 ECDH + HKDF-SHA256 + AES-256-GCM over gzip, same as the
+   app) and goes through ntfy.sh; the device answers with the same key. Nothing is stored on this page. */
+:root{color-scheme:light dark;--bg:light-dark(#f4f7f6,#0b1513);--panel:light-dark(#ffffff,#13211e);--ink:light-dark(#10201c,#e8f3f0);--mut:light-dark(#5b6f6a,#93aaa4);--acc:#1fbf98;--acc2:light-dark(#0e8f70,#5fe0bd);--line:light-dark(#d9e3e0,#24332f);--err:light-dark(#c62828,#ff7a7a);--warn:light-dark(#b26a00,#ffb74d)}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-main{max-width:620px;margin:0 auto;padding:28px 18px 60px}
+main{max-width:660px;margin:0 auto;padding:28px 18px 60px}
 .brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:20px;margin-bottom:18px}
 .logo{width:34px;height:34px;border-radius:9px;background:linear-gradient(135deg,#1fbf98,#0e6f8f);display:grid;place-items:center;color:#fff;font-size:18px}
-h1{font-size:34px;line-height:1.1;margin:0 0 8px}
+h1{font-size:32px;line-height:1.15;margin:0 0 8px}
+h2{font-size:22px;margin:0 0 4px}
 p.lead{color:var(--mut);margin:0 0 22px}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:22px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:22px;margin-bottom:16px}
 label{display:block;font-weight:600;margin:16px 0 6px}
 label:first-child{margin-top:0}
 input{width:100%;font:inherit;font-size:17px;padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
@@ -27,10 +28,20 @@ input:focus,button:focus-visible{outline:3px solid var(--acc);outline-offset:1px
 .chip[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#04261d}
 .hint{color:var(--mut);font-size:14px;margin-top:6px}
 .pw{display:flex;gap:8px}.pw button{flex:none;width:52px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer;font-size:18px}
-#send{margin-top:22px;width:100%;min-height:52px;border:0;border-radius:14px;background:var(--acc);color:#04261d;font:inherit;font-size:18px;font-weight:700;cursor:pointer}
-#send:disabled{opacity:.6;cursor:wait}
-#status{margin-top:16px;min-height:24px;white-space:pre-line}
-#status.ok{color:var(--acc2);font-weight:600}#status.err{color:var(--err);font-weight:600}
+.btn{min-height:46px;padding:0 16px;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink);font:inherit;font-weight:600;cursor:pointer}
+.btn.main{border:0;background:var(--acc);color:#04261d;font-size:17px}
+.btn.wide{width:100%;margin-top:20px;min-height:52px}
+.btn.danger{color:var(--err)}
+.btn:disabled{opacity:.55;cursor:wait}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.status{margin-top:16px;min-height:24px;white-space:pre-line}
+.status.ok{color:var(--acc2);font-weight:600}.status.err{color:var(--err);font-weight:600}
+.dev{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px}
+.dev .name{font-weight:700}.dev .mut{color:var(--mut);font-size:14px}
+.list .meta{color:var(--mut);font-size:14px;overflow-wrap:anywhere}
+.list .exp{font-size:14px;font-weight:600}
+.list .exp.bad{color:var(--err)}.list .exp.soon{color:var(--warn)}
+.off{opacity:.6}
 .how{margin-top:26px;color:var(--mut);font-size:14px}
 .how li{margin-bottom:6px}
 [hidden]{display:none!important}
@@ -39,43 +50,64 @@ input:focus,button:focus-visible{outline:3px solid var(--acc);outline-offset:1px
 <body>
 <main>
   <div class="brand"><div class="logo">▶</div>Dizi TV</div>
-  <h1>Dodaj listu na uređaj</h1>
-  <p class="lead">Upišite kod sa ekrana uređaja i podatke liste. Lista stiže na uređaj šifrovana i dodaje se tek kada na uređaju pritisnete „Dodaj“.</p>
-  <form class="card" id="f" autocomplete="off">
-    <label for="code">Kod uređaja</label>
-    <input id="code" maxlength="11" placeholder="ABCDE-FGHJK" inputmode="text" autocapitalize="characters" spellcheck="false">
-    <div class="hint">Na uređaju: Dizi TV › Podešavanja › Kod uređaja (piše i na ekranu IPTV izvori).</div>
 
-    <label>Vrsta liste</label>
-    <div class="chips" role="group">
-      <button type="button" class="chip" data-t="xtream" aria-pressed="true">Xtream</button>
-      <button type="button" class="chip" data-t="m3u" aria-pressed="false">M3U link</button>
-      <button type="button" class="chip" data-t="stalker" aria-pressed="false">Stalker</button>
-    </div>
+  <section id="connect">
+    <h1>Liste na uređaju</h1>
+    <p class="lead">Upišite kod sa ekrana uređaja. Videćete liste tog uređaja i moći ćete da ih dodate, izmenite, osvežite ili obrišete.</p>
+    <form class="card" id="cf" autocomplete="off">
+      <label for="code">Kod uređaja</label>
+      <input id="code" maxlength="11" placeholder="ABCDE-FGHJK" inputmode="text" autocapitalize="characters" spellcheck="false">
+      <div class="hint">Na uređaju: Dizi TV › Podešavanja › Kod uređaja (piše i na ekranu IPTV izvori).</div>
+      <button class="btn main wide" id="go" type="submit">Prikaži liste</button>
+      <div class="status" id="cstatus" role="status"></div>
+      <button class="btn wide" id="addOffline" type="button" hidden>Ipak dodaj novu listu (stiže kad se uređaj uključi)</button>
+    </form>
+  </section>
 
-    <label for="name">Naziv (nije obavezno)</label>
-    <input id="name" placeholder="npr. Moja lista">
-    <label for="url" id="urlL">Adresa servera</label>
-    <input id="url" placeholder="http://server.com:8080" inputmode="url" spellcheck="false">
-    <div class="hint" id="urlH">Može i ceo get.php link: korisničko ime i lozinka se izvuku sami.</div>
-    <div data-for="xtream">
-      <label for="user">Korisničko ime</label>
-      <input id="user" spellcheck="false" autocapitalize="off">
-      <label for="pass">Lozinka</label>
-      <div class="pw"><input id="pass" type="password" spellcheck="false"><button type="button" id="eye" aria-label="Prikaži lozinku">👁</button></div>
-    </div>
-    <div data-for="stalker" hidden>
-      <label for="mac">MAC adresa</label>
-      <input id="mac" value="00:1A:79:" maxlength="17" spellcheck="false" autocapitalize="characters">
-    </div>
-    <label for="epg">EPG adresa (nije obavezno)</label>
-    <input id="epg" inputmode="url" spellcheck="false">
-    <button id="send" type="submit">Pošalji na uređaj</button>
-    <div id="status" role="status"></div>
-  </form>
+  <section id="lists" hidden>
+    <div class="dev"><div><div class="name" id="devName">Uređaj</div><div class="mut" id="devCode"></div></div>
+      <button class="btn" id="other" type="button">Drugi uređaj</button></div>
+    <div id="items"></div>
+    <div class="row"><button class="btn main" id="add" type="button">+ Dodaj novu listu</button><button class="btn" id="reload" type="button">Osveži prikaz</button></div>
+    <div class="status" id="lstatus" role="status"></div>
+  </section>
+
+  <section id="edit" hidden>
+    <h1 id="ftitle">Nova lista</h1>
+    <form class="card" id="f" autocomplete="off">
+      <label>Vrsta liste</label>
+      <div class="chips" role="group">
+        <button type="button" class="chip" data-t="xtream" aria-pressed="true">Xtream</button>
+        <button type="button" class="chip" data-t="m3u" aria-pressed="false">M3U link</button>
+        <button type="button" class="chip" data-t="stalker" aria-pressed="false">Stalker</button>
+      </div>
+      <label for="name">Naziv (nije obavezno)</label>
+      <input id="name" placeholder="npr. Moja lista">
+      <label for="url" id="urlL">Adresa servera</label>
+      <input id="url" placeholder="http://server.com:8080" inputmode="url" spellcheck="false">
+      <div class="hint" id="urlH">Može i ceo get.php link: korisničko ime i lozinka se izvuku sami.</div>
+      <div data-for="xtream">
+        <label for="user">Korisničko ime</label>
+        <input id="user" spellcheck="false" autocapitalize="off">
+        <label for="pass">Lozinka</label>
+        <div class="pw"><input id="pass" type="password" spellcheck="false"><button type="button" id="eye" aria-label="Prikaži lozinku">👁</button></div>
+      </div>
+      <div data-for="stalker" hidden>
+        <label for="mac">MAC adresa</label>
+        <input id="mac" value="00:1A:79:" maxlength="17" spellcheck="false" autocapitalize="characters">
+      </div>
+      <label for="backups">Rezervne adrese (nije obavezno, odvojite zarezom)</label>
+      <input id="backups" inputmode="url" spellcheck="false">
+      <label for="epg">EPG adresa (nije obavezno)</label>
+      <input id="epg" inputmode="url" spellcheck="false">
+      <div class="row"><button class="btn" id="cancel" type="button">Nazad</button><button class="btn main" id="save" type="submit" style="flex:1">Pošalji na uređaj</button></div>
+      <div class="status" id="fstatus" role="status"></div>
+    </form>
+  </section>
+
   <ol class="how">
-    <li>Dizi TV na uređaju treba da bude otvoren: lista stiže za oko 15 sekundi. Ako je uređaj isključen, stiže kad ga uključite (najviše 12 sati kasnije).</li>
-    <li>Kod nije lozinka: listu može da otvori samo uređaj kome kod pripada. Ova stranica ništa ne čuva.</li>
+    <li>Dizi TV na uređaju treba da bude otvoren: izmene stižu za nekoliko sekundi. Nova lista poslata dok je uređaj isključen stiže kad ga uključite (najviše 12 sati kasnije).</li>
+    <li>Sve što se šalje je šifrovano za taj uređaj. Ova stranica ništa ne čuva. Ko zna kod uređaja, može da vidi i menja njegove liste, zato ga ne delite.</li>
   </ol>
 </main>
 <script>
@@ -83,8 +115,9 @@ input:focus,button:focus-visible{outline:3px solid var(--acc);outline-offset:1px
 const RELAY = new URLSearchParams(location.search).get('relay') || 'https://ntfy.sh';
 const B32 = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 const $ = (id) => document.getElementById(id);
-const enc = new TextEncoder();
-let type = 'xtream';
+const enc = new TextEncoder(), dec = new TextDecoder();
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let type = 'xtream', dev = null /* {code, pub, topic} */, lists = [], editing = null;
 
 const b64 = (u8) => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); };
 const unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
@@ -96,49 +129,190 @@ async function deviceCode(pubB64) {
   return out;
 }
 const topicOf = async (code) => 'dizitv-d-' + hex(await sha('dizitv-dev-v1:' + code)).slice(0, 24);
-async function gzip(text) {
-  const cs = new CompressionStream('gzip');
-  const out = new Response(new Blob([enc.encode(text)]).stream().pipeThrough(cs));
-  return new Uint8Array(await out.arrayBuffer());
-}
-async function seal(devPub, code, text) {
+async function pipe(bytes, stream) { return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer()); }
+/** One-time key for a request; the device answers with the same AES key. */
+async function sessionKey() {
   const eph = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, false, ['deriveBits']);
-  const peer = await crypto.subtle.importKey('raw', unb64(devPub), { name: 'ECDH', namedCurve: 'P-256' }, false, []);
+  const peer = await crypto.subtle.importKey('raw', unb64(dev.pub), { name: 'ECDH', namedCurve: 'P-256' }, false, []);
   const secret = await crypto.subtle.deriveBits({ name: 'ECDH', public: peer }, eph.privateKey, 256);
   const hk = await crypto.subtle.importKey('raw', secret, 'HKDF', false, ['deriveKey']);
-  const key = await crypto.subtle.deriveKey({ name: 'HKDF', hash: 'SHA-256', salt: await sha('dizitv-dev-v1:' + code), info: enc.encode('dizitv-dev-v1') }, hk, { name: 'AES-GCM', length: 256 }, false, ['encrypt']);
+  const key = await crypto.subtle.deriveKey({ name: 'HKDF', hash: 'SHA-256', salt: await sha('dizitv-dev-v1:' + dev.code), info: enc.encode('dizitv-dev-v1') }, hk, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+  return { key, pk: b64(new Uint8Array(await crypto.subtle.exportKey('raw', eph.publicKey))) };
+}
+async function seal(key, text) {
   const iv = crypto.getRandomValues(new Uint8Array(12));
-  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, await gzip(text)));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, await pipe(enc.encode(text), new CompressionStream('gzip'))));
   const all = new Uint8Array(12 + ct.length); all.set(iv); all.set(ct, 12);
-  const pub = new Uint8Array(await crypto.subtle.exportKey('raw', eph.publicKey));
-  return { pk: b64(pub), ct: b64(all) };
+  return b64(all);
+}
+async function unseal(key, ctB64) {
+  const all = unb64(ctB64);
+  const plain = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: all.subarray(0, 12) }, key, all.subarray(12)));
+  return dec.decode(await pipe(plain, new DecompressionStream('gzip')));
 }
 async function poll(topic) {
   const r = await fetch(RELAY + '/' + topic + '/json?poll=1&since=all', { cache: 'no-store' });
+  if (r.status === 429) return [];
   if (!r.ok) throw new Error('Servis za prenos: HTTP ' + r.status);
   return (await r.text()).split('\n').filter(Boolean).map((l) => { try { const m = JSON.parse(l); const x = JSON.parse(m.message); return x && x.dz === 1 ? x : null; } catch (e) { return null; } }).filter(Boolean);
 }
 async function publish(topic, obj) {
-  const r = await fetch(RELAY + '/' + topic, { method: 'POST', body: JSON.stringify(obj) });
-  if (!r.ok) throw new Error('Servis za prenos: HTTP ' + r.status);
+  for (let k = 0; k < 6; k++) {
+    const r = await fetch(RELAY + '/' + topic, { method: 'POST', body: JSON.stringify(obj) });
+    if (r.status === 429) { await sleep(5000); continue; }
+    if (!r.ok) throw new Error('Servis za prenos: HTTP ' + r.status);
+    return;
+  }
+  throw new Error('Servis za prenos je zauzet. Pokušajte za minut.');
+}
+async function findDevice(code) {
+  const topic = await topicOf(code);
+  for (const m of (await poll(topic)).reverse()) if (m.t === 'key' && m.pk && await deviceCode(m.pk) === code) return { code, pub: m.pk, topic };
+  return null;
+}
+/** Sends a request and waits for the device's answer (null after [waitMs]). */
+async function request(body, waitMs, onWait) {
+  const s = await sessionKey();
+  const id = hex(crypto.getRandomValues(new Uint8Array(6)));
+  const ct = await seal(s.key, JSON.stringify(Object.assign({ dz: 'dizitv-req', v: 1, sentAt: Date.now() }, body)));
+  const parts = ct.match(/.{1,3400}/g) || [''];
+  for (let i = 0; i < parts.length; i++) await publish(dev.topic, { dz: 1, t: 'req', pk: s.pk, id, i, n: parts.length, ct: parts[i] });
+  const t0 = Date.now();
+  while (Date.now() - t0 < waitMs) {
+    await sleep(3000);
+    if (onWait) onWait(Math.round((Date.now() - t0) / 1000));
+    const got = (await poll(dev.topic)).filter((m) => m.t === 'res' && m.id === id);
+    const n = got.length ? got[0].n : 0, byI = {};
+    got.forEach((m) => { byI[m.i] = m.ct; });
+    if (n && Object.keys(byI).length >= n) {
+      let all = ''; for (let i = 0; i < n; i++) all += byI[i];
+      return JSON.parse(await unseal(s.key, all));
+    }
+  }
+  return null;
 }
 
-function status(t, cls) { const s = $('status'); s.textContent = t; s.className = cls || ''; }
+/** Device did not answer (closed, or an older Dizi TV): sends the list in the "Dodaj listu" format every version understands. */
+async function sendLegacy(list, st) {
+  const s = await sessionKey();
+  const ct = await seal(s.key, JSON.stringify(Object.assign({ dz: 'dizitv-list', v: 1, sentAt: Date.now() }, list)));
+  const id = hex(crypto.getRandomValues(new Uint8Array(6)));
+  const parts = ct.match(/.{1,3400}/g) || [''];
+  for (let i = 0; i < parts.length; i++) await publish(dev.topic, { dz: 1, t: 'list', pk: s.pk, id, i, n: parts.length, ct: parts[i] });
+  status(st, 'Poslato. Čekam da uređaj primi listu…');
+  for (let k = 0; k < 12; k++) {
+    await sleep(4000);
+    if ((await poll(dev.topic)).some((m) => (m.t === 'got' || m.t === 'res') && m.id === id)) return status(st, 'Uređaj je primio listu ✓', 'ok');
+  }
+  status(st, 'Lista je poslata. Uređaj je još nije preuzeo: stići će čim se Dizi TV otvori (najviše 12 sati).\nZa prikaz i izmenu lista uređaj treba da ima Dizi TV 1.0.34 (Android), 1.0.25 (LG) ili 1.0.11 (Windows).', 'ok');
+}
+function status(el, t, cls) { el.textContent = t; el.className = 'status' + (cls ? ' ' + cls : ''); }
+function show(id) { ['connect', 'lists', 'edit'].forEach((s) => { $(s).hidden = s !== id; }); scrollTo(0, 0); }
+function prettyCode(c) { return c.slice(0, 5) + '-' + c.slice(5); }
+function host(u) { const m = /^https?:\/\/([^/?#]+)/i.exec(u || ''); return m ? m[1] : (u || ''); }
+function day(ms) { const d = new Date(ms); return String(d.getDate()).padStart(2, '0') + '.' + String(d.getMonth() + 1).padStart(2, '0') + '.' + d.getFullYear(); }
+function el(tag, attrs, kids) { const e = document.createElement(tag); Object.assign(e, attrs || {}); (kids || []).forEach((k) => e.append(k)); return e; }
+function netErr(err) { return err && err.message === 'Failed to fetch' ? 'Nema veze sa servisom za prenos (ntfy.sh). Proverite internet.' : String(err && err.message || err); }
+
+function renderLists(res) {
+  dev.online = true;
+  if (res.device) $('devName').textContent = res.device.name + ' · ' + res.device.app;
+  $('devCode').textContent = 'Kod ' + prettyCode(dev.code);
+  if (res.lists) lists = res.lists;
+  const box = $('items'); box.innerHTML = '';
+  if (!lists.length) box.append(el('div', { className: 'card', textContent: 'Na uređaju još nema lista. Dodajte prvu.' }));
+  lists.forEach((l) => {
+    const kind = l.type === 'xtream' ? 'Xtream' : l.type === 'stalker' ? 'Stalker' : 'M3U';
+    const who = l.type === 'xtream' ? ' · ' + l.username : l.type === 'stalker' ? ' · MAC ' + l.mac : '';
+    const exp = el('div', { className: 'exp' });
+    if (l.expiresAt > 0) {
+      const days = Math.ceil((l.expiresAt - Date.now()) / 86400000);
+      exp.textContent = days < 0 ? 'Istekla ' + day(l.expiresAt) : 'Aktivna do ' + day(l.expiresAt) + (days <= 7 ? ' (još ' + days + ' d.)' : '');
+      exp.classList.add(days < 0 ? 'bad' : days <= 7 ? 'soon' : 'x');
+    }
+    const card = el('div', { className: 'card list' + (l.enabled ? '' : ' off') }, [
+      el('h2', { textContent: l.name + (l.enabled ? '' : ' (isključena)') }),
+      el('div', { className: 'meta', textContent: kind + ' · ' + host(l.url) + who }),
+      el('div', { className: 'meta', textContent: l.channels + ' kanala' + (l.loadedAt ? ' · učitana ' + day(l.loadedAt) : '') }),
+      exp,
+      el('div', { className: 'row' }, [
+        el('button', { className: 'btn', type: 'button', textContent: 'Izmeni', onclick: () => openForm(l) }),
+        el('button', { className: 'btn', type: 'button', textContent: 'Osveži', onclick: () => act({ op: 'refresh', id: l.id }, 'Osvežavam „' + l.name + '“ na uređaju…') }),
+        el('button', { className: 'btn danger', type: 'button', textContent: 'Obriši', onclick: () => { if (confirm('Obrisati listu „' + l.name + '“ sa uređaja?')) act({ op: 'delete', id: l.id }, 'Brišem „' + l.name + '“…'); } }),
+      ]),
+    ]);
+    box.append(card);
+  });
+  show('lists');
+}
+async function act(body, text) {
+  const st = $('lstatus'); const btns = document.querySelectorAll('#lists button'); btns.forEach((b) => { b.disabled = true; });
+  try {
+    status(st, text);
+    const res = await request(body, body.op === 'refresh' ? 300000 : 40000, (s) => status(st, text + ' ' + s + ' s'));
+    if (!res) return status(st, 'Uređaj se nije javio. Da li je Dizi TV otvoren?', 'err');
+    renderLists(res);
+    status($('lstatus'), res.ok ? (res.msg || 'Gotovo.') : res.error, res.ok ? 'ok' : 'err');
+  } catch (e) { status(st, netErr(e), 'err'); }
+  finally { btns.forEach((b) => { b.disabled = false; }); }
+}
+
+/* ---------- connect ---------- */
+$('code').addEventListener('input', (e) => {
+  const v = e.target.value.toUpperCase().replace(/[^0-9A-Z]/g, '').slice(0, 10);
+  e.target.value = v.length > 5 ? v.slice(0, 5) + '-' + v.slice(5) : v;
+});
+$('cf').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const st = $('cstatus'), code = $('code').value.replace(/-/g, '');
+  $('addOffline').hidden = true;
+  if (code.length !== 10 || /[^2-9A-HJ-NP-Z]/.test(code)) return status(st, 'Kod uređaja ima 10 znakova (npr. ABCDE-FGHJK). Proverite ga na uređaju.', 'err');
+  if (!window.crypto || !crypto.subtle || typeof CompressionStream === 'undefined' || typeof DecompressionStream === 'undefined') return status(st, 'Ovaj pregledač je prestar. Probajte noviji Chrome, Edge, Firefox ili Safari.', 'err');
+  $('go').disabled = true;
+  try {
+    status(st, 'Tražim uređaj…');
+    dev = await findDevice(code);
+    if (!dev) throw new Error('Uređaj sa ovim kodom nije pronađen.\nOtvorite Dizi TV na uređaju (Podešavanja › Kod uređaja), sačekajte par sekundi i pokušajte ponovo. Proverite i da li je kod tačan.');
+    const msg = 'Uređaj pronađen. Čekam da pošalje liste (Dizi TV mora biti otvoren)…';
+    status(st, msg);
+    const res = await request({ op: 'lists' }, 45000, (s) => status(st, msg + ' ' + s + ' s'));
+    if (!res) { $('addOffline').hidden = false; throw new Error('Uređaj se nije javio. Da li je Dizi TV otvoren na njemu?\nZa prikaz lista uređaj treba da ima Dizi TV 1.0.34 (Android), 1.0.25 (LG) ili 1.0.11 (Windows) ili noviji.\nNovu listu ipak možete da pošaljete: stiže kad se Dizi TV otvori.'); }
+    status(st, '');
+    if (!res.ok && !res.lists) throw new Error(res.error);
+    renderLists(res);
+    if (!res.ok) status($('lstatus'), res.error, 'err');
+  } catch (err) { status(st, netErr(err), 'err'); }
+  finally { $('go').disabled = false; }
+});
+$('addOffline').addEventListener('click', () => openForm(null));
+$('other').addEventListener('click', () => { dev = null; lists = []; status($('lstatus'), ''); show('connect'); });
+$('reload').addEventListener('click', () => act({ op: 'lists' }, 'Učitavam liste sa uređaja…'));
+$('add').addEventListener('click', () => openForm(null));
+
+/* ---------- add / edit form ---------- */
 function setType(t) {
   type = t;
   document.querySelectorAll('.chip').forEach((c) => c.setAttribute('aria-pressed', String(c.dataset.t === t)));
-  document.querySelector('[data-for=xtream]').hidden = t === 'stalker' || t === 'm3u';
+  document.querySelector('[data-for=xtream]').hidden = t !== 'xtream';
   document.querySelector('[data-for=stalker]').hidden = t !== 'stalker';
   $('urlL').textContent = t === 'm3u' ? 'M3U link' : t === 'stalker' ? 'Adresa portala' : 'Adresa servera';
   $('url').placeholder = t === 'm3u' ? 'http://server.com/lista.m3u' : t === 'stalker' ? 'http://portal.com:8080/c/' : 'http://server.com:8080';
   $('urlH').textContent = t === 'xtream' ? 'Može i ceo get.php link: korisničko ime i lozinka se izvuku sami.' : t === 'm3u' ? 'Link do M3U liste (http ili https).' : 'Adresa portala koju vam je dao provajder.';
 }
+function openForm(l) {
+  editing = l;
+  $('ftitle').textContent = l ? 'Izmena: ' + l.name : 'Nova lista';
+  setType(l ? (l.type === 'm3u' || l.type === 'stalker' ? l.type : 'xtream') : 'xtream');
+  $('name').value = l ? l.name : ''; $('url').value = l ? l.url : '';
+  $('user').value = l ? l.username : ''; $('pass').value = l ? l.password : ''; $('pass').type = 'password';
+  $('mac').value = l && l.mac ? l.mac : '00:1A:79:';
+  $('backups').value = l ? (l.backups || []).join(', ') : ''; $('epg').value = l ? l.epgUrl : '';
+  $('save').textContent = l ? 'Sačuvaj izmene na uređaju' : 'Pošalji na uređaj';
+  status($('fstatus'), '');
+  show('edit');
+}
 document.querySelectorAll('.chip').forEach((c) => c.addEventListener('click', () => setType(c.dataset.t)));
 $('eye').addEventListener('click', () => { const p = $('pass'); p.type = p.type === 'password' ? 'text' : 'password'; });
-$('code').addEventListener('input', (e) => {
-  let v = e.target.value.toUpperCase().replace(/[^0-9A-Z]/g, '').slice(0, 10);
-  e.target.value = v.length > 5 ? v.slice(0, 5) + '-' + v.slice(5) : v;
-});
 $('mac').addEventListener('input', (e) => {
   const h = e.target.value.toUpperCase().replace(/[^0-9A-F]/g, '').slice(0, 12);
   e.target.value = (h.match(/.{1,2}/g) || []).join(':') + (h.length % 2 === 0 && h.length < 12 && h.length > 0 && e.inputType !== 'deleteContentBackward' ? ':' : '');
@@ -148,45 +322,34 @@ $('url').addEventListener('change', () => {
   const m = /[?&]username=([^&]+)/i.exec(v), p = /[?&]password=([^&]+)/i.exec(v);
   if (m && p && type !== 'stalker') { setType('xtream'); $('user').value = decodeURIComponent(m[1]); $('pass').value = decodeURIComponent(p[1]); $('url').value = v.replace(/\/(get|player_api)\.php.*$/i, ''); }
 });
-
+$('cancel').addEventListener('click', () => show(dev && dev.online ? 'lists' : 'connect'));
 $('f').addEventListener('submit', async (e) => {
   e.preventDefault();
-  const code = $('code').value.replace(/-/g, '');
+  const st = $('fstatus');
   let url = $('url').value.trim();
-  if (code.length !== 10 || /[^2-9A-HJ-NP-Z]/.test(code)) return status('Kod uređaja ima 10 znakova (npr. ABCDE-FGHJK). Proverite ga na uređaju.', 'err');
-  if (!url) return status('Upišite adresu.', 'err');
+  if (!url) return status(st, 'Upišite adresu.', 'err');
   if (!/^https?:\/\//i.test(url)) url = 'http://' + url;
-  const list = { dz: 'dizitv-list', v: 1, type, name: $('name').value.trim(), url, epgUrl: $('epg').value.trim(), sentAt: Date.now() };
+  const list = { type, name: $('name').value.trim(), url, epgUrl: $('epg').value.trim(), backups: $('backups').value.split(/[\s,;]+/).filter(Boolean) };
   if (type === 'xtream') {
     list.username = $('user').value.trim(); list.password = $('pass').value;
-    if (!list.username || !list.password) return status('Upišite korisničko ime i lozinku.', 'err');
+    if (!list.username || !list.password) return status(st, 'Upišite korisničko ime i lozinku.', 'err');
   }
   if (type === 'stalker') {
     list.mac = $('mac').value.trim().toUpperCase();
-    if (!/^([0-9A-F]{2}:){5}[0-9A-F]{2}$/.test(list.mac)) return status('MAC adresa nije potpuna (npr. 00:1A:79:12:34:56).', 'err');
+    if (!/^([0-9A-F]{2}:){5}[0-9A-F]{2}$/.test(list.mac)) return status(st, 'MAC adresa nije potpuna (npr. 00:1A:79:12:34:56).', 'err');
   }
-  if (!window.crypto || !crypto.subtle || typeof CompressionStream === 'undefined') return status('Ovaj pregledač je prestar. Probajte noviji Chrome, Edge, Firefox ili Safari.', 'err');
-  $('send').disabled = true;
+  $('save').disabled = true;
   try {
-    status('Tražim uređaj…');
-    const topic = await topicOf(code);
-    let devPub = null;
-    for (const m of (await poll(topic)).reverse()) if (m.t === 'key' && m.pk && await deviceCode(m.pk) === code) { devPub = m.pk; break; }
-    if (!devPub) throw new Error('Uređaj sa ovim kodom nije pronađen.\nOtvorite Dizi TV na uređaju (Podešavanja › Kod uređaja), sačekajte par sekundi i pokušajte ponovo. Proverite i da li je kod tačan.');
-    status('Šifrujem i šaljem…');
-    const s = await seal(devPub, code, JSON.stringify(list));
-    const id = hex(crypto.getRandomValues(new Uint8Array(6)));
-    const parts = s.ct.match(/.{1,3400}/g) || [''];
-    for (let i = 0; i < parts.length; i++) await publish(topic, { dz: 1, t: 'list', pk: s.pk, id, i, n: parts.length, ct: parts[i] });
-    status('Poslato. Čekam da uređaj primi listu…');
-    for (let k = 0; k < 16; k++) {
-      await new Promise((r) => setTimeout(r, 4000));
-      if ((await poll(topic)).some((m) => m.t === 'got' && m.id === id)) { status('Uređaj je primio listu ✓\nNa uređaju pritisnite „Dodaj“.', 'ok'); return; }
-    }
-    status('Lista je poslata. Uređaj je još nije preuzeo: stići će čim se Dizi TV otvori (najviše 12 sati).', 'ok');
-  } catch (err) {
-    status(err.message === 'Failed to fetch' ? 'Nema veze sa servisom za prenos (ntfy.sh). Proverite internet.' : err.message, 'err');
-  } finally { $('send').disabled = false; }
+    const msg = 'Poslato. Uređaj proverava i učitava listu…';
+    status(st, 'Šifrujem i šaljem…');
+    if (!dev.online && !editing) return await sendLegacy(list, st);
+    const res = await request(editing ? { op: 'edit', id: editing.id, list } : { op: 'add', list }, 300000, (s) => status(st, msg + ' ' + s + ' s'));
+    if (!res) return status(st, 'Lista je poslata, ali se uređaj još nije javio. Stići će čim se Dizi TV otvori (najviše 12 sati).', 'ok');
+    if (!res.ok) return status(st, 'Uređaj javlja: ' + res.error, 'err');
+    renderLists(res);
+    status($('lstatus'), res.msg || 'Gotovo.', 'ok');
+  } catch (err) { status(st, netErr(err), 'err'); }
+  finally { $('save').disabled = false; }
 });
 }
 </script>
