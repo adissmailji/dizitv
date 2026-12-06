@@ -206,7 +206,7 @@ async function sendLegacy(list, st) {
     await sleep(4000);
     if ((await poll(dev.topic)).some((m) => (m.t === 'got' || m.t === 'res') && m.id === id)) return status(st, 'Uređaj je primio listu ✓', 'ok');
   }
-  status(st, 'Lista je poslata. Uređaj je još nije preuzeo: stići će čim se Dizi TV otvori (najviše 12 sati).\nZa prikaz i izmenu lista uređaj treba da ima Dizi TV 1.0.35 (Android), 1.0.26 (LG) ili 1.0.12 (Windows).', 'ok');
+  status(st, 'Lista je poslata. Uređaj je još nije preuzeo: stići će čim se Dizi TV otvori (najviše 12 sati).\nZa prikaz i izmenu lista uređaj treba da ima Dizi TV 1.0.36 (Android), 1.0.27 (LG) ili 1.0.13 (Windows).', 'ok');
 }
 function status(el, t, cls) { el.textContent = t; el.className = 'status' + (cls ? ' ' + cls : ''); }
 function show(id) { ['connect', 'lists', 'edit'].forEach((s) => { $(s).hidden = s !== id; }); scrollTo(0, 0); }
@@ -278,7 +278,7 @@ $('cf').addEventListener('submit', async (e) => {
     const msg = 'Uređaj pronađen. Čekam da pošalje liste (Dizi TV mora biti otvoren)…';
     status(st, msg);
     const res = await request({ op: 'lists' }, 45000, (s) => status(st, msg + ' ' + s + ' s'));
-    if (!res) { $('addOffline').hidden = false; throw new Error('Uređaj se nije javio. Da li je Dizi TV otvoren na njemu?\nZa prikaz lista uređaj treba da ima Dizi TV 1.0.35 (Android), 1.0.26 (LG) ili 1.0.12 (Windows) ili noviji.\nNovu listu ipak možete da pošaljete: stiže kad se Dizi TV otvori.'); }
+    if (!res) { $('addOffline').hidden = false; throw new Error('Uređaj se nije javio. Da li je Dizi TV otvoren na njemu?\nZa prikaz lista uređaj treba da ima Dizi TV 1.0.36 (Android), 1.0.27 (LG) ili 1.0.13 (Windows) ili noviji.\nNovu listu ipak možete da pošaljete: stiže kad se Dizi TV otvori.'); }
     status(st, '');
     if (!res.ok && !res.lists) throw new Error(res.error);
     renderLists(res);
