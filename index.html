@@ -100,8 +100,10 @@ input:focus,button:focus-visible{outline:3px solid var(--acc);outline-offset:1px
       <input id="backups" inputmode="url" spellcheck="false">
       <label for="epg">EPG adresa (nije obavezno)</label>
       <input id="epg" inputmode="url" spellcheck="false">
-      <div class="row"><button class="btn" id="cancel" type="button">Nazad</button><button class="btn main" id="save" type="submit" style="flex:1">Pošalji na uređaj</button></div>
+      <div class="row"><button class="btn" id="cancel" type="button">Nazad</button><button class="btn" id="check" type="button">Proveri listu</button><button class="btn main" id="save" type="submit" style="flex:1">Pošalji na uređaj</button></div>
+      <div class="hint">Pre slanja uređaj proveri listu (nalog, lozinku, datum isteka) i doda je samo ako radi.</div>
       <div class="status" id="fstatus" role="status"></div>
+      <button class="btn wide" id="force" type="button" hidden>Ipak pošalji listu</button>
     </form>
   </section>
 
@@ -204,7 +206,7 @@ async function sendLegacy(list, st) {
     await sleep(4000);
     if ((await poll(dev.topic)).some((m) => (m.t === 'got' || m.t === 'res') && m.id === id)) return status(st, 'Uređaj je primio listu ✓', 'ok');
   }
-  status(st, 'Lista je poslata. Uređaj je još nije preuzeo: stići će čim se Dizi TV otvori (najviše 12 sati).\nZa prikaz i izmenu lista uređaj treba da ima Dizi TV 1.0.34 (Android), 1.0.25 (LG) ili 1.0.11 (Windows).', 'ok');
+  status(st, 'Lista je poslata. Uređaj je još nije preuzeo: stići će čim se Dizi TV otvori (najviše 12 sati).\nZa prikaz i izmenu lista uređaj treba da ima Dizi TV 1.0.35 (Android), 1.0.26 (LG) ili 1.0.12 (Windows).', 'ok');
 }
 function status(el, t, cls) { el.textContent = t; el.className = 'status' + (cls ? ' ' + cls : ''); }
 function show(id) { ['connect', 'lists', 'edit'].forEach((s) => { $(s).hidden = s !== id; }); scrollTo(0, 0); }
@@ -276,7 +278,7 @@ $('cf').addEventListener('submit', async (e) => {
     const msg = 'Uređaj pronađen. Čekam da pošalje liste (Dizi TV mora biti otvoren)…';
     status(st, msg);
     const res = await request({ op: 'lists' }, 45000, (s) => status(st, msg + ' ' + s + ' s'));
-    if (!res) { $('addOffline').hidden = false; throw new Error('Uređaj se nije javio. Da li je Dizi TV otvoren na njemu?\nZa prikaz lista uređaj treba da ima Dizi TV 1.0.34 (Android), 1.0.25 (LG) ili 1.0.11 (Windows) ili noviji.\nNovu listu ipak možete da pošaljete: stiže kad se Dizi TV otvori.'); }
+    if (!res) { $('addOffline').hidden = false; throw new Error('Uređaj se nije javio. Da li je Dizi TV otvoren na njemu?\nZa prikaz lista uređaj treba da ima Dizi TV 1.0.35 (Android), 1.0.26 (LG) ili 1.0.12 (Windows) ili noviji.\nNovu listu ipak možete da pošaljete: stiže kad se Dizi TV otvori.'); }
     status(st, '');
     if (!res.ok && !res.lists) throw new Error(res.error);
     renderLists(res);
@@ -308,7 +310,7 @@ function openForm(l) {
   $('mac').value = l && l.mac ? l.mac : '00:1A:79:';
   $('backups').value = l ? (l.backups || []).join(', ') : ''; $('epg').value = l ? l.epgUrl : '';
   $('save').textContent = l ? 'Sačuvaj izmene na uređaju' : 'Pošalji na uređaj';
-  status($('fstatus'), '');
+  status($('fstatus'), ''); $('force').hidden = true;
   show('edit');
 }
 document.querySelectorAll('.chip').forEach((c) => c.addEventListener('click', () => setType(c.dataset.t)));
@@ -323,33 +325,70 @@ $('url').addEventListener('change', () => {
   if (m && p && type !== 'stalker') { setType('xtream'); $('user').value = decodeURIComponent(m[1]); $('pass').value = decodeURIComponent(p[1]); $('url').value = v.replace(/\/(get|player_api)\.php.*$/i, ''); }
 });
 $('cancel').addEventListener('click', () => show(dev && dev.online ? 'lists' : 'connect'));
-$('f').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const st = $('fstatus');
+/** Reads and checks the form; returns the list or null (message shown). */
+function formList(st) {
   let url = $('url').value.trim();
-  if (!url) return status(st, 'Upišite adresu.', 'err');
+  if (!url) { status(st, 'Upišite adresu.', 'err'); return null; }
   if (!/^https?:\/\//i.test(url)) url = 'http://' + url;
   const list = { type, name: $('name').value.trim(), url, epgUrl: $('epg').value.trim(), backups: $('backups').value.split(/[\s,;]+/).filter(Boolean) };
   if (type === 'xtream') {
     list.username = $('user').value.trim(); list.password = $('pass').value;
-    if (!list.username || !list.password) return status(st, 'Upišite korisničko ime i lozinku.', 'err');
+    if (!list.username || !list.password) { status(st, 'Upišite korisničko ime i lozinku.', 'err'); return null; }
   }
   if (type === 'stalker') {
     list.mac = $('mac').value.trim().toUpperCase();
-    if (!/^([0-9A-F]{2}:){5}[0-9A-F]{2}$/.test(list.mac)) return status(st, 'MAC adresa nije potpuna (npr. 00:1A:79:12:34:56).', 'err');
+    if (!/^([0-9A-F]{2}:){5}[0-9A-F]{2}$/.test(list.mac)) { status(st, 'MAC adresa nije potpuna (npr. 00:1A:79:12:34:56).', 'err'); return null; }
   }
-  $('save').disabled = true;
+  return list;
+}
+/** The device checks the list (it can reach the server; this page cannot). Returns {good, lines} or null when the device is silent. */
+async function checkOnDevice(list, st) {
+  const msg = 'Uređaj proverava listu…';
+  status(st, msg);
+  const res = await request({ op: 'check', list }, 120000, (s) => status(st, msg + ' ' + s + ' s'));
+  return res && res.check ? res.check : null;
+}
+function formBusy(b) { ['save', 'check', 'force'].forEach((id) => { $(id).disabled = b; }); }
+async function send(list, st) {
+  if (!dev.online && !editing) return sendLegacy(list, st);
+  const msg = 'Poslato. Uređaj učitava listu…';
+  status(st, 'Šifrujem i šaljem…');
+  const res = await request(editing ? { op: 'edit', id: editing.id, list } : { op: 'add', list }, 300000, (s) => status(st, msg + ' ' + s + ' s'));
+  if (!res) return status(st, 'Lista je poslata, ali se uređaj još nije javio. Stići će čim se Dizi TV otvori (najviše 12 sati).', 'ok');
+  if (!res.ok) return status(st, 'Uređaj javlja: ' + res.error, 'err');
+  renderLists(res);
+  status($('lstatus'), res.msg || 'Gotovo.', 'ok');
+}
+$('check').addEventListener('click', async () => {
+  const st = $('fstatus'); $('force').hidden = true;
+  const list = formList(st); if (!list) return;
+  if (!dev.online) return status(st, 'Uređaj se ne javlja, pa ne može da proveri listu. Otvorite Dizi TV na uređaju.', 'err');
+  formBusy(true);
   try {
-    const msg = 'Poslato. Uređaj proverava i učitava listu…';
-    status(st, 'Šifrujem i šaljem…');
-    if (!dev.online && !editing) return await sendLegacy(list, st);
-    const res = await request(editing ? { op: 'edit', id: editing.id, list } : { op: 'add', list }, 300000, (s) => status(st, msg + ' ' + s + ' s'));
-    if (!res) return status(st, 'Lista je poslata, ali se uređaj još nije javio. Stići će čim se Dizi TV otvori (najviše 12 sati).', 'ok');
-    if (!res.ok) return status(st, 'Uređaj javlja: ' + res.error, 'err');
-    renderLists(res);
-    status($('lstatus'), res.msg || 'Gotovo.', 'ok');
+    const c = await checkOnDevice(list, st);
+    if (!c) return status(st, 'Uređaj se nije javio. Da li je Dizi TV otvoren?', 'err');
+    status(st, (c.good ? '✓ Lista radi.\n' : '✗ Lista ne radi.\n') + c.lines.join('\n'), c.good ? 'ok' : 'err');
   } catch (err) { status(st, netErr(err), 'err'); }
-  finally { $('save').disabled = false; }
+  finally { formBusy(false); }
+});
+$('f').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const st = $('fstatus'); $('force').hidden = true;
+  const list = formList(st); if (!list) return;
+  formBusy(true);
+  try {
+    if (dev.online) {
+      const c = await checkOnDevice(list, st);
+      if (c && !c.good) { status(st, '✗ Lista ne radi, nije poslata.\n' + c.lines.join('\n'), 'err'); $('force').hidden = false; return; }
+    }
+    await send(list, st);
+  } catch (err) { status(st, netErr(err), 'err'); }
+  finally { formBusy(false); }
+});
+$('force').addEventListener('click', async () => {
+  const st = $('fstatus'); const list = formList(st); if (!list) return;
+  $('force').hidden = true; formBusy(true);
+  try { await send(list, st); } catch (err) { status(st, netErr(err), 'err'); } finally { formBusy(false); }
 });
 }
 </script>
