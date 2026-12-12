@@ -74,6 +74,10 @@ textarea{width:100%;min-height:50vh;font:13px/1.4 ui-monospace,Consolas,monospac
 .ehead{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}
 .ehead input,.ehead select{flex:1;min-width:140px}
 .elist{max-height:62vh;overflow:auto}
+.er .grip{touch-action:none;cursor:grab}
+.er.grab{outline:2px solid var(--acc);background:color-mix(in srgb,var(--acc) 18%,transparent)}
+.er.moved{animation:mv 1.2s}
+@keyframes mv{from{background:color-mix(in srgb,var(--acc) 35%,transparent)}}
 @media (max-width:600px){.er{flex-wrap:wrap}.er input[type=checkbox]{order:1}.er input.nm,.er .t{order:2;flex:1 1 calc(100% - 40px)}.er>*{order:3}.er .c{flex:1;text-align:left}}
 [hidden]{display:none!important}
 </style>
@@ -804,7 +808,20 @@ function edTabs() { document.querySelectorAll('#ed .tabs .chip').forEach((c) => 
 function edRow(cls, kids) { return el('div', { className: 'er' + (cls ? ' ' + cls : '') }, kids); }
 function posInput(i) { const p = el('input', { className: 'ps', type: 'number', value: i + 1, min: 1, title: 'Pozicija: upišite broj da premestite' }); p.dataset.a = 'pos'; return p; }
 function btn(a, text, title, cls) { const b = el('button', { className: 'btn' + (cls ? ' ' + cls : ''), type: 'button', textContent: text, title: title || '' }); b.dataset.a = a; return b; }
-function edRender() {
+function edRender() { edRender0(); edAfter(); }
+/** Keeps the moved / carried row in view and focused (it used to stay at the old place). */
+function edAfter() {
+  const rows = $('edBody').querySelectorAll('.er[data-i]');
+  rows.forEach((r) => { if (E.grab != null && +r.dataset.i === E.grab) r.classList.add('grab'); });
+  const f = E.focus; E.focus = null;
+  if (!f) return;
+  const r = $('edBody').querySelector('.er[data-i="' + f.i + '"]'); if (!r) return;
+  r.scrollIntoView({ block: 'center' });
+  r.classList.add('moved'); setTimeout(() => r.classList.remove('moved'), 1200);
+  const t = r.querySelector('[data-a="' + f.a + '"]') || r.querySelector('[data-a=drag]');
+  if (t) t.focus({ preventScroll: true });
+}
+function edRender0() {
   edTabs(); edBar();
   const box = $('edBody'); box.textContent = '';
   const q = (E.filt || '').toLowerCase();
@@ -819,7 +836,7 @@ function edRender() {
       if (q && !(g.alias || g.raw).toLowerCase().includes(q)) return;
       const cb = el('input', { type: 'checkbox', checked: !g.hidden, title: 'Prikaži grupu' }); cb.dataset.a = 'vis';
       const nm = el('input', { className: 'nm', value: g.alias || g.raw, placeholder: g.raw, title: 'Naziv grupe (prazno = originalni: ' + g.raw + ')' }); nm.dataset.a = 'name';
-      const r = edRow((g.hidden ? 'off' : '') + (E.gDirty.has(g.k) ? ' dirty' : ''), [posInput(i), cb, nm, el('span', { className: 'c', textContent: g.n }), btn('up', '▲', 'Gore'), btn('down', '▼', 'Dole'), btn('open', 'Kanali ›', 'Kanali ove grupe')]);
+      const r = edRow((g.hidden ? 'off' : '') + (E.gDirty.has(g.k) ? ' dirty' : ''), [posInput(i), cb, nm, el('span', { className: 'c', textContent: g.n }), btn('drag', '☰', 'Uhvati i nosi (ili prevucite)', 'grip'), btn('up', '▲', 'Gore'), btn('down', '▼', 'Dole'), btn('open', 'Kanali ›', 'Kanali ove grupe')]);
       r.dataset.i = i; list.append(r);
     });
   } else if (E.view === 'chans') {
@@ -833,13 +850,13 @@ function edRender() {
       else E.ugPick = pick.value;
       edRender();
     });
-    head.append(el('button', { className: 'btn', type: 'button', textContent: '‹ Grupe', onclick: () => { E.view = 'groups'; E.filt = ''; edRender(); } }), find, pick);
+    head.append(el('button', { className: 'btn', type: 'button', textContent: '‹ Grupe', onclick: () => { E.grab = null; E.view = 'groups'; E.filt = ''; edRender(); } }), find, pick);
     box.append(el('h2', { textContent: (g.alias || g.raw) }), el('div', { className: 'hint', textContent: 'Kvačica = kanal se prikazuje. Naziv menjate u polju (prazno = originalni). ★ = Favoriti, ➕ = dodaj u izabranu Moju grupu.' }), head, list);
     C.items.forEach((c, i) => {
       if (q && !(c.n + ' ' + c.o).toLowerCase().includes(q)) return;
       const cb = el('input', { type: 'checkbox', checked: !c.h, title: 'Prikaži kanal' }); cb.dataset.a = 'vis';
       const nm = el('input', { className: 'nm', value: c.n, placeholder: c.o, title: 'Originalni naziv: ' + c.o }); nm.dataset.a = 'name';
-      const r = edRow((c.h ? 'off' : '') + (C.dirty.has(c.k) ? ' dirty' : ''), [posInput(i), cb, nm, btn('fav', '★', 'Favoriti', 'star' + (fs.has(c.k) ? ' on' : '')), btn('ug', '➕', 'Dodaj u izabranu Moju grupu'), btn('up', '▲', 'Gore'), btn('down', '▼', 'Dole')]);
+      const r = edRow((c.h ? 'off' : '') + (C.dirty.has(c.k) ? ' dirty' : ''), [posInput(i), cb, nm, btn('fav', '★', 'Favoriti', 'star' + (fs.has(c.k) ? ' on' : '')), btn('ug', '➕', 'Dodaj u izabranu Moju grupu'), btn('drag', '☰', 'Uhvati i nosi (ili prevucite)', 'grip'), btn('up', '▲', 'Gore'), btn('down', '▼', 'Dole')]);
       r.dataset.i = i; list.append(r);
     });
   } else if (E.view === 'fav' || E.view === 'ug') {
@@ -852,7 +869,7 @@ function edRender() {
       if (u.other) box.append(el('div', { className: 'hint', textContent: 'U ovoj grupi ima još ' + u.other + ' kanala iz drugih lista; njih ovde ne menjate.' }));
     }
     box.append(el('div', { className: 'hint', textContent: items.length ? 'Broj levo = pozicija. ✕ uklanja kanal iz ' + (u ? 'grupe' : 'Favorita') + '. Kanale dodajete u Grupe › Kanali (★ ili ➕).' : 'Još nema kanala iz ove liste. Dodajte ih u Grupe › Kanali (★ za Favorite, ➕ za Moju grupu).' }), list);
-    items.forEach((c, i) => { const r = edRow('', [posInput(i), el('span', { className: 't', textContent: c.n }), btn('up', '▲', 'Gore'), btn('down', '▼', 'Dole'), btn('del', '✕', 'Ukloni', 'danger')]); r.dataset.i = i; list.append(r); });
+    items.forEach((c, i) => { const r = edRow('', [posInput(i), el('span', { className: 't', textContent: c.n }), btn('drag', '☰', 'Uhvati i nosi (ili prevucite)', 'grip'), btn('up', '▲', 'Gore'), btn('down', '▼', 'Dole'), btn('del', '✕', 'Ukloni', 'danger')]); r.dataset.i = i; list.append(r); });
   } else if (E.view === 'ugs') {
     box.append(el('div', { className: 'hint', textContent: 'Moje grupe su vaše grupe kanala (mogu imati kanale iz više lista).' }), list);
     E.ugs.forEach((u, i) => {
@@ -871,7 +888,7 @@ async function edOpenGroup(k) {
       status($('edStatus'), '');
     } catch (e) { return status($('edStatus'), netErr(e), 'err'); }
   }
-  E.view = 'chans'; E.cur = k; E.filt = ''; edRender();
+  E.grab = null; E.view = 'chans'; E.cur = k; E.filt = ''; edRender();
 }
 function edArr() {
   if (E.view === 'groups') return E.groups;
@@ -889,7 +906,8 @@ function edMoved() {
 $('edBody').addEventListener('click', (e) => {
   const b = e.target.closest('button[data-a]'), r = e.target.closest('.er'); if (!b || !r) return;
   const i = +r.dataset.i, a = b.dataset.a, arr = edArr();
-  if (a === 'up' || a === 'down') { edMove(arr, i, i + (a === 'up' ? -1 : 1)); edMoved(); return edRender(); }
+  if (a === 'drag') return;
+  if (a === 'up' || a === 'down') { const j = edMove(arr, i, i + (a === 'up' ? -1 : 1)); edMoved(); if (E.grab === i) E.grab = j; E.focus = { i: j, a }; return edRender(); }
   if (a === 'open') return E.view === 'groups' ? edOpenGroup(E.groups[i].k) : (E.view = 'ug', E.cur = i, edRender());
   if (a === 'del') {
     if (E.view === 'ugs') { if (!confirm('Obrisati Moju grupu „' + E.ugs[i].name + '“?')) return; E.ugs[i].del = true; E.ugs[i].dirty = true; return edRender(); }
@@ -910,10 +928,61 @@ $('edBody').addEventListener('click', (e) => {
     status($('edStatus'), '„' + c.n + '“ dodat u „' + u.name + '“', 'ok');
   }
 });
+/* ☰: tap = grab (then ▲▼, arrow keys, or tap another row to drop there; tap ☰ again = put down); press and drag = carry with the finger/mouse */
+function edCanMove() { if (E.filt) { status($('edStatus'), 'Za nošenje obrišite pretragu (broj pozicije radi i sa pretragom).', 'err'); return false; } return E.view !== 'ugs'; }
+let drag = null;
+$('edBody').addEventListener('pointerdown', (e) => {
+  const h = e.target.closest('button[data-a=drag]'); if (!h || !edCanMove()) return;
+  const row = h.closest('.er'), list = row.parentNode;
+  drag = { row, list, from: +row.dataset.i, y0: e.clientY, moved: false, id: e.pointerId, h };
+  h.setPointerCapture(e.pointerId); e.preventDefault();
+});
+$('edBody').addEventListener('pointermove', (e) => {
+  if (!drag || e.pointerId !== drag.id) return;
+  if (!drag.moved && Math.abs(e.clientY - drag.y0) < 8) return;
+  drag.moved = true; drag.row.classList.add('grab');
+  const lr = drag.list.getBoundingClientRect();
+  if (e.clientY < lr.top + 30) drag.list.scrollTop -= 14; else if (e.clientY > lr.bottom - 30) drag.list.scrollTop += 14;
+  for (const r of drag.list.children) {
+    if (r === drag.row) continue;
+    const b = r.getBoundingClientRect();
+    if (e.clientY > b.top && e.clientY < b.bottom) { if (e.clientY < b.top + b.height / 2) r.before(drag.row); else r.after(drag.row); break; }
+  }
+});
+function dragEnd(e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  const d = drag; drag = null;
+  if (!d.moved) {   // tap: grab / put down; while carrying, ☰ of another row = put it there
+    if (E.grab != null && E.grab !== d.from) {
+      const j = edMove(edArr(), E.grab, d.from); edMoved(); E.grab = null; E.focus = { i: j, a: 'drag' };
+      status($('edStatus'), 'Spušteno na mesto ' + (j + 1) + '.', 'ok'); return edRender();
+    }
+    E.grab = E.grab === d.from ? null : d.from;
+    status($('edStatus'), E.grab != null ? 'Uhvaćeno. Pomerajte sa ▲▼ (ili strelicama), ili dodirnite ☰ reda gde treba da ide. ☰ istog reda = spusti.' : 'Spušteno.', 'ok');
+    E.focus = { i: d.from, a: 'drag' }; return edRender();
+  }
+  const order = [...d.list.children].map((r) => +r.dataset.i), arr = edArr(), copy = arr.slice();
+  order.forEach((oi, ni) => { arr[ni] = copy[oi]; });
+  edMoved(); E.grab = null; E.focus = { i: order.indexOf(d.from), a: 'drag' }; edRender();
+}
+$('edBody').addEventListener('pointerup', dragEnd);
+$('edBody').addEventListener('pointercancel', dragEnd);
+$('edBody').addEventListener('click', (e) => {
+  if (E.grab == null || e.target.closest('button,input,select')) return;
+  const r = e.target.closest('.er[data-i]'); if (!r) return;
+  const j = edMove(edArr(), E.grab, +r.dataset.i); edMoved(); E.grab = null; E.focus = { i: j, a: 'drag' };
+  status($('edStatus'), 'Spušteno na mesto ' + (j + 1) + '.', 'ok'); edRender();
+}, true);
+document.addEventListener('keydown', (e) => {
+  if (E == null || $('ed').hidden || E.grab == null || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown' && e.key !== 'Enter' && e.key !== 'Escape')) return;
+  e.preventDefault();
+  if (e.key === 'Enter' || e.key === 'Escape') { const i = E.grab; E.grab = null; E.focus = { i, a: 'drag' }; return edRender(); }
+  const j = edMove(edArr(), E.grab, E.grab + (e.key === 'ArrowUp' ? -1 : 1)); edMoved(); E.grab = j; E.focus = { i: j, a: 'drag' }; edRender();
+});
 $('edBody').addEventListener('change', (e) => {
   const t = e.target, r = t.closest('.er'); if (!r || !t.dataset.a) return;
   const i = +r.dataset.i, a = t.dataset.a, arr = edArr();
-  if (a === 'pos') { edMove(arr, i, (parseInt(t.value, 10) || 1) - 1); edMoved(); return edRender(); }
+  if (a === 'pos') { const j = edMove(arr, i, (parseInt(t.value, 10) || 1) - 1); edMoved(); E.focus = { i: j, a: 'pos' }; return edRender(); }
   if (E.view === 'groups') {
     const g = E.groups[i];
     if (a === 'vis') g.hidden = !t.checked;
@@ -926,7 +995,7 @@ $('edBody').addEventListener('change', (e) => {
     C.dirty.add(c.k); r.className = 'er dirty' + (c.h ? ' off' : ''); edBar();
   }
 });
-document.querySelectorAll('#ed .tabs .chip').forEach((c) => c.addEventListener('click', () => { E.view = c.dataset.v; E.filt = ''; edRender(); }));
+document.querySelectorAll('#ed .tabs .chip').forEach((c) => c.addEventListener('click', () => { E.grab = null; E.view = c.dataset.v; E.filt = ''; edRender(); }));
 $('edDrop').addEventListener('click', async () => {
   if (!confirm('Odbaciti sve izmene koje još nisu sačuvane?')) return;
   try { const res = await edReq({ op: 'struct' }, 'Učitavam ponovo…'); edLoad(res.struct); if (E.view === 'chans') { E.view = 'groups'; } status($('edStatus'), 'Izmene su odbačene.', 'ok'); edRender(); }
