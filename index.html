@@ -58,6 +58,23 @@ input:focus,button:focus-visible{outline:3px solid var(--acc);outline-offset:1px
 .g button{min-height:34px;padding:0 10px;font-size:14px}
 select{font:inherit;padding:0 10px;min-height:46px}
 textarea{width:100%;min-height:50vh;font:13px/1.4 ui-monospace,Consolas,monospace;padding:10px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);white-space:pre;overflow-wrap:normal;overflow:auto}
+.tabs{display:flex;gap:8px;margin-bottom:12px}
+.edbar{position:sticky;bottom:0;background:var(--bg);padding:8px 0 12px;border-top:1px solid var(--line)}
+.er{display:flex;align-items:center;gap:6px;padding:6px 4px;border-bottom:1px solid var(--line)}
+.er:last-child{border-bottom:0}
+.er input[type=checkbox]{width:22px;height:22px;flex:none}
+.er input.nm{flex:1;padding:7px 9px;font-size:15px;border-radius:9px}
+.er input.ps{width:58px;flex:none;padding:7px 4px;font-size:14px;text-align:center;border-radius:9px}
+.er .c{color:var(--mut);font-size:13px;flex:none;min-width:34px;text-align:right}
+.er .t{flex:1;overflow-wrap:anywhere}
+.er button{min-height:36px;min-width:36px;padding:0 8px;font-size:15px;flex:none}
+.er.off input.nm,.er.off .t{opacity:.5;text-decoration:line-through}
+.er .star{color:var(--mut)}.er .star.on{color:#f5b301}
+.er.dirty{background:color-mix(in srgb,var(--acc) 10%,transparent)}
+.ehead{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}
+.ehead input,.ehead select{flex:1;min-width:140px}
+.elist{max-height:62vh;overflow:auto}
+@media (max-width:600px){.er{flex-wrap:wrap}.er input[type=checkbox]{order:1}.er input.nm,.er .t{order:2;flex:1 1 calc(100% - 40px)}.er>*{order:3}.er .c{flex:1;text-align:left}}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -120,6 +137,20 @@ textarea{width:100%;min-height:50vh;font:13px/1.4 ui-monospace,Consolas,monospac
       <div class="status" id="fstatus" role="status"></div>
       <button class="btn wide" id="force" type="button" hidden>Ipak pošalji listu</button>
     </form>
+  </section>
+
+  <section id="ed" hidden>
+    <h1 id="edTitle">Uredi listu</h1>
+    <div class="tabs" role="tablist">
+      <button class="chip" type="button" data-v="groups" aria-pressed="true">Grupe</button>
+      <button class="chip" type="button" data-v="fav" aria-pressed="false">Favoriti</button>
+      <button class="chip" type="button" data-v="ugs" aria-pressed="false">Moje grupe</button>
+    </div>
+    <div class="card" id="edBody"></div>
+    <div class="edbar">
+      <div class="status" id="edStatus" role="status"></div>
+      <div class="row"><button class="btn" id="edBack" type="button">Nazad</button><button class="btn" id="edDrop" type="button">Odbaci izmene</button><button class="btn main" id="edSave" type="button" style="flex:1">Sačuvaj na uređaju</button></div>
+    </div>
   </section>
 
   <section id="m3u" hidden>
@@ -268,7 +299,7 @@ async function sendLegacy(list, st) {
   status(st, 'Lista je poslata. Uređaj je još nije preuzeo: stići će čim se Dizi TV otvori (najviše 12 sati).\nZa prikaz i izmenu lista uređaj treba da ima Dizi TV 1.0.37 (Android), 1.0.28 (LG) ili 1.0.14 (Windows).', 'ok');
 }
 function status(el, t, cls) { el.textContent = t; el.className = 'status' + (cls ? ' ' + cls : ''); }
-function show(id) { ['connect', 'lists', 'edit', 'm3u'].forEach((s) => { $(s).hidden = s !== id; }); scrollTo(0, 0); }
+function show(id) { ['connect', 'lists', 'edit', 'm3u', 'ed'].forEach((s) => { $(s).hidden = s !== id; }); scrollTo(0, 0); }
 function prettyCode(c) { return c.slice(0, 5) + '-' + c.slice(5); }
 function host(u) { const m = /^https?:\/\/([^/?#]+)/i.exec(u || ''); return m ? m[1] : (u || ''); }
 function day(ms) { const d = new Date(ms); return String(d.getDate()).padStart(2, '0') + '.' + String(d.getMonth() + 1).padStart(2, '0') + '.' + d.getFullYear(); }
@@ -299,7 +330,7 @@ function renderLists(res) {
       el('div', { className: 'row' }, [
         el('button', { className: 'btn', type: 'button', textContent: 'Izmeni', onclick: () => openForm(l) }),
         el('button', { className: 'btn', type: 'button', textContent: 'Osveži', onclick: () => act({ op: 'refresh', id: l.id }, 'Osvežavam „' + l.name + '“ na uređaju…') }),
-        el('button', { className: 'btn', type: 'button', textContent: 'Uredi listu', title: 'Izbaci grupe koje ne gledate', onclick: () => devGroups(l) }),
+        el('button', { className: 'btn', type: 'button', textContent: 'Uredi listu', title: 'Grupe, kanali, Favoriti, Moje grupe', onclick: () => openEditor(l) }),
         el('button', { className: 'btn danger', type: 'button', textContent: 'Obriši', onclick: () => { if (confirm('Obrisati listu „' + l.name + '“ sa uređaja?')) act({ op: 'delete', id: l.id }, 'Brišem „' + l.name + '“…'); } }),
       ]),
     ]);
@@ -723,6 +754,214 @@ function openM3u(from) {
 $('openM3u').addEventListener('click', () => openM3u('connect'));
 $('openM3u2').addEventListener('click', () => openM3u('lists'));
 $('mBack').addEventListener('click', () => { if (!$('m3uText').hidden) closeText(); show(M.from === 'lists' && dev && dev.online ? 'lists' : 'connect'); });
+/* ---------- "Uredi listu": groups (show/hide, name, order), channels (show/hide, name, order, ★, Moje grupe), Favoriti, Moje grupe. All changes go to the device in one "Sačuvaj". ---------- */
+let E = null;
+const edMove = (a, i, j) => { j = Math.max(0, Math.min(a.length - 1, j)); if (i !== j) a.splice(j, 0, a.splice(i, 1)[0]); return j; };
+function edLoad(st) {
+  const old = E;
+  E = { l: old.l, view: old.view, cur: old.cur, filt: old.filt || '', ugPick: old.ugPick || '',
+    groups: st.groups.map((g) => Object.assign({}, g)), gDirty: new Set(), gOrder: false, chans: {},
+    fav: st.fav.slice(), favDirty: false,
+    ugs: st.ugs.map((u) => Object.assign({}, u, { items: u.items.slice(), dirty: false })) };
+}
+function edPending() {
+  let n = E.gDirty.size + (E.gOrder ? 1 : 0) + (E.favDirty ? 1 : 0) + E.ugs.filter((u) => u.dirty).length;
+  Object.values(E.chans).forEach((c) => { n += c.dirty.size + (c.order ? 1 : 0); });
+  return n;
+}
+function edBar() {
+  const n = edPending();
+  $('edSave').textContent = n ? 'Sačuvaj na uređaju (' + n + ')' : 'Sačuvaj na uređaju';
+  $('edSave').disabled = !n; $('edDrop').disabled = !n;
+}
+function favSet() { return new Set(E.fav.map((f) => f.k)); }
+async function edReq(body, text) {
+  const st = $('edStatus');
+  status(st, text);
+  const res = await request(Object.assign({ id: E.l.id }, body), body.op === 'apply' ? 120000 : 40000, (s) => status(st, text + ' ' + s + ' s'));
+  if (!res) throw new Error('Uređaj se nije javio. Da li je Dizi TV otvoren?');
+  if (!res.ok) throw new Error(res.error);
+  return res;
+}
+async function openEditor(l) {
+  const st = $('lstatus'), btns = document.querySelectorAll('#lists button'); btns.forEach((b) => { b.disabled = true; });
+  const text = 'Uređaj šalje grupe liste „' + l.name + '“…';
+  try {
+    status(st, text);
+    const res = await request({ op: 'struct', id: l.id }, 40000, (s) => status(st, text + ' ' + s + ' s'));
+    if (!res) return status(st, 'Uređaj se nije javio. Da li je Dizi TV otvoren?', 'err');
+    if (!res.ok) return status(st, res.error, 'err');
+    if (!res.struct) return status(st, 'Za uređivanje sa stranice uređaj treba da ima noviji Dizi TV (Android 1.0.49, LG 1.0.35, Windows 1.0.21, Samsung 1.0.2). Grupe ipak možete da izbacite: dugme ispod.', 'err');
+    status(st, '');
+    E = { l, view: 'groups' }; edLoad(res.struct);
+    $('edTitle').textContent = 'Uredi: ' + l.name;
+    status($('edStatus'), '');
+    show('ed'); edRender();
+  } catch (e) { status(st, netErr(e), 'err'); }
+  finally { btns.forEach((b) => { b.disabled = false; }); }
+}
+function edTabs() { document.querySelectorAll('#ed .tabs .chip').forEach((c) => c.setAttribute('aria-pressed', String(c.dataset.v === (E.view === 'chans' ? 'groups' : E.view === 'ug' ? 'ugs' : E.view)))); }
+function edRow(cls, kids) { return el('div', { className: 'er' + (cls ? ' ' + cls : '') }, kids); }
+function posInput(i) { const p = el('input', { className: 'ps', type: 'number', value: i + 1, min: 1, title: 'Pozicija: upišite broj da premestite' }); p.dataset.a = 'pos'; return p; }
+function btn(a, text, title, cls) { const b = el('button', { className: 'btn' + (cls ? ' ' + cls : ''), type: 'button', textContent: text, title: title || '' }); b.dataset.a = a; return b; }
+function edRender() {
+  edTabs(); edBar();
+  const box = $('edBody'); box.textContent = '';
+  const q = (E.filt || '').toLowerCase();
+  const find = el('input', { placeholder: 'Traži…', value: E.filt || '', spellcheck: false });
+  find.addEventListener('input', () => { E.filt = find.value; clearTimeout(E.ft); E.ft = setTimeout(() => { const pos = find.selectionStart; edRender(); const f = $('edBody').querySelector('.ehead input'); f.focus(); f.setSelectionRange(pos, pos); }, 200); });
+  const head = el('div', { className: 'ehead' });
+  const list = el('div', { className: 'elist' });
+  if (E.view === 'groups') {
+    head.append(find, el('button', { className: 'btn', type: 'button', textContent: 'Izbaci grupe iz liste', title: 'Smanji listu: izbačene grupe se uopšte ne učitavaju', onclick: () => { if (edPending() && !confirm('Imate nesačuvane izmene. Nastaviti bez čuvanja?')) return; show('lists'); devGroups(E.l); } }));
+    box.append(el('div', { className: 'hint', textContent: 'Kvačica = grupa se prikazuje. Naziv menjate direktno u polju. Broj levo = pozicija (upišite drugi broj da je premestite). „Kanali“ otvara kanale grupe.' }), head, list);
+    E.groups.forEach((g, i) => {
+      if (q && !(g.alias || g.raw).toLowerCase().includes(q)) return;
+      const cb = el('input', { type: 'checkbox', checked: !g.hidden, title: 'Prikaži grupu' }); cb.dataset.a = 'vis';
+      const nm = el('input', { className: 'nm', value: g.alias || g.raw, placeholder: g.raw, title: 'Naziv grupe (prazno = originalni: ' + g.raw + ')' }); nm.dataset.a = 'name';
+      const r = edRow((g.hidden ? 'off' : '') + (E.gDirty.has(g.k) ? ' dirty' : ''), [posInput(i), cb, nm, el('span', { className: 'c', textContent: g.n }), btn('up', '▲', 'Gore'), btn('down', '▼', 'Dole'), btn('open', 'Kanali ›', 'Kanali ove grupe')]);
+      r.dataset.i = i; list.append(r);
+    });
+  } else if (E.view === 'chans') {
+    const g = E.groups.find((x) => x.k === E.cur), C = E.chans[E.cur], fs = favSet();
+    const pick = el('select', { className: 'btn', title: 'Moja grupa u koju dugme ➕ dodaje kanal' });
+    pick.append(el('option', { value: '', textContent: 'Moja grupa za ➕…' }));
+    E.ugs.filter((u) => !u.del).forEach((u, i) => pick.append(el('option', { value: String(i), textContent: u.name, selected: E.ugPick === String(i) })));
+    pick.append(el('option', { value: 'new', textContent: '+ Nova Moja grupa' }));
+    pick.addEventListener('change', () => {
+      if (pick.value === 'new') { const n = (prompt('Naziv nove Moje grupe') || '').trim(); if (n) { E.ugs.push({ id: '', name: n, items: [], other: 0, dirty: true, isNew: true }); E.ugPick = String(E.ugs.filter((u) => !u.del).length - 1); } }
+      else E.ugPick = pick.value;
+      edRender();
+    });
+    head.append(el('button', { className: 'btn', type: 'button', textContent: '‹ Grupe', onclick: () => { E.view = 'groups'; E.filt = ''; edRender(); } }), find, pick);
+    box.append(el('h2', { textContent: (g.alias || g.raw) }), el('div', { className: 'hint', textContent: 'Kvačica = kanal se prikazuje. Naziv menjate u polju (prazno = originalni). ★ = Favoriti, ➕ = dodaj u izabranu Moju grupu.' }), head, list);
+    C.items.forEach((c, i) => {
+      if (q && !(c.n + ' ' + c.o).toLowerCase().includes(q)) return;
+      const cb = el('input', { type: 'checkbox', checked: !c.h, title: 'Prikaži kanal' }); cb.dataset.a = 'vis';
+      const nm = el('input', { className: 'nm', value: c.n, placeholder: c.o, title: 'Originalni naziv: ' + c.o }); nm.dataset.a = 'name';
+      const r = edRow((c.h ? 'off' : '') + (C.dirty.has(c.k) ? ' dirty' : ''), [posInput(i), cb, nm, btn('fav', '★', 'Favoriti', 'star' + (fs.has(c.k) ? ' on' : '')), btn('ug', '➕', 'Dodaj u izabranu Moju grupu'), btn('up', '▲', 'Gore'), btn('down', '▼', 'Dole')]);
+      r.dataset.i = i; list.append(r);
+    });
+  } else if (E.view === 'fav' || E.view === 'ug') {
+    const u = E.view === 'ug' ? E.ugs[E.cur] : null, items = u ? u.items : E.fav;
+    if (u) {
+      const nm = el('input', { value: u.name, title: 'Naziv Moje grupe' });
+      nm.addEventListener('change', () => { const v = nm.value.trim(); if (v) { u.name = v; u.dirty = true; edBar(); } });
+      head.append(el('button', { className: 'btn', type: 'button', textContent: '‹ Moje grupe', onclick: () => { E.view = 'ugs'; edRender(); } }), nm);
+      box.append(head);
+      if (u.other) box.append(el('div', { className: 'hint', textContent: 'U ovoj grupi ima još ' + u.other + ' kanala iz drugih lista; njih ovde ne menjate.' }));
+    }
+    box.append(el('div', { className: 'hint', textContent: items.length ? 'Broj levo = pozicija. ✕ uklanja kanal iz ' + (u ? 'grupe' : 'Favorita') + '. Kanale dodajete u Grupe › Kanali (★ ili ➕).' : 'Još nema kanala iz ove liste. Dodajte ih u Grupe › Kanali (★ za Favorite, ➕ za Moju grupu).' }), list);
+    items.forEach((c, i) => { const r = edRow('', [posInput(i), el('span', { className: 't', textContent: c.n }), btn('up', '▲', 'Gore'), btn('down', '▼', 'Dole'), btn('del', '✕', 'Ukloni', 'danger')]); r.dataset.i = i; list.append(r); });
+  } else if (E.view === 'ugs') {
+    box.append(el('div', { className: 'hint', textContent: 'Moje grupe su vaše grupe kanala (mogu imati kanale iz više lista).' }), list);
+    E.ugs.forEach((u, i) => {
+      if (u.del) return;
+      const r = edRow(u.dirty ? 'dirty' : '', [el('span', { className: 't', textContent: u.name }), el('span', { className: 'c', textContent: u.items.length + (u.other ? ' + ' + u.other : '') }), btn('open', 'Otvori ›'), btn('del', 'Obriši', 'Obriši Moju grupu', 'danger')]);
+      r.dataset.i = i; list.append(r);
+    });
+    box.append(el('button', { className: 'btn wide', type: 'button', textContent: '+ Nova Moja grupa', onclick: () => { const n = (prompt('Naziv nove Moje grupe') || '').trim(); if (!n) return; E.ugs.push({ id: '', name: n, items: [], other: 0, dirty: true, isNew: true }); edRender(); } }));
+  }
+}
+async function edOpenGroup(k) {
+  if (!E.chans[k]) {
+    try {
+      const res = await edReq({ op: 'chans', g: k }, 'Uređaj šalje kanale grupe…');
+      E.chans[k] = { items: res.chans.items, dirty: new Set(), order: false };
+      status($('edStatus'), '');
+    } catch (e) { return status($('edStatus'), netErr(e), 'err'); }
+  }
+  E.view = 'chans'; E.cur = k; E.filt = ''; edRender();
+}
+function edArr() {
+  if (E.view === 'groups') return E.groups;
+  if (E.view === 'chans') return E.chans[E.cur].items;
+  if (E.view === 'fav') return E.fav;
+  if (E.view === 'ug') return E.ugs[E.cur].items;
+  return E.ugs;
+}
+function edMoved() {
+  if (E.view === 'groups') E.gOrder = true;
+  else if (E.view === 'chans') E.chans[E.cur].order = true;
+  else if (E.view === 'fav') E.favDirty = true;
+  else if (E.view === 'ug') E.ugs[E.cur].dirty = true;
+}
+$('edBody').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-a]'), r = e.target.closest('.er'); if (!b || !r) return;
+  const i = +r.dataset.i, a = b.dataset.a, arr = edArr();
+  if (a === 'up' || a === 'down') { edMove(arr, i, i + (a === 'up' ? -1 : 1)); edMoved(); return edRender(); }
+  if (a === 'open') return E.view === 'groups' ? edOpenGroup(E.groups[i].k) : (E.view = 'ug', E.cur = i, edRender());
+  if (a === 'del') {
+    if (E.view === 'ugs') { if (!confirm('Obrisati Moju grupu „' + E.ugs[i].name + '“?')) return; E.ugs[i].del = true; E.ugs[i].dirty = true; return edRender(); }
+    arr.splice(i, 1); edMoved(); return edRender();
+  }
+  const c = E.chans[E.cur] && E.chans[E.cur].items[i];
+  if (a === 'fav' && c) {
+    const j = E.fav.findIndex((f) => f.k === c.k);
+    if (j >= 0) E.fav.splice(j, 1); else E.fav.push({ k: c.k, n: c.n });
+    E.favDirty = true; b.classList.toggle('on', j < 0); edBar();
+    status($('edStatus'), j >= 0 ? '„' + c.n + '“ uklonjen iz Favorita' : '„' + c.n + '“ dodat u Favorite', 'ok');
+  }
+  if (a === 'ug' && c) {
+    const live = E.ugs.filter((u) => !u.del), u = live[+E.ugPick];
+    if (!E.ugPick || !u) return status($('edStatus'), 'Prvo gore izaberite Moju grupu (ili napravite novu).', 'err');
+    if (u.items.some((x) => x.k === c.k)) return status($('edStatus'), '„' + c.n + '“ je već u grupi „' + u.name + '“.', 'ok');
+    u.items.push({ k: c.k, n: c.n }); u.dirty = true; edBar();
+    status($('edStatus'), '„' + c.n + '“ dodat u „' + u.name + '“', 'ok');
+  }
+});
+$('edBody').addEventListener('change', (e) => {
+  const t = e.target, r = t.closest('.er'); if (!r || !t.dataset.a) return;
+  const i = +r.dataset.i, a = t.dataset.a, arr = edArr();
+  if (a === 'pos') { edMove(arr, i, (parseInt(t.value, 10) || 1) - 1); edMoved(); return edRender(); }
+  if (E.view === 'groups') {
+    const g = E.groups[i];
+    if (a === 'vis') g.hidden = !t.checked;
+    if (a === 'name') { const v = t.value.trim(); g.alias = v && v !== g.raw ? v : ''; if (!v) t.value = g.raw; }
+    E.gDirty.add(g.k); r.className = 'er dirty' + (g.hidden ? ' off' : ''); edBar();
+  } else if (E.view === 'chans') {
+    const C = E.chans[E.cur], c = C.items[i];
+    if (a === 'vis') c.h = !t.checked;
+    if (a === 'name') { const v = t.value.trim(); c.n = v || c.o; if (!v) t.value = c.o; }
+    C.dirty.add(c.k); r.className = 'er dirty' + (c.h ? ' off' : ''); edBar();
+  }
+});
+document.querySelectorAll('#ed .tabs .chip').forEach((c) => c.addEventListener('click', () => { E.view = c.dataset.v; E.filt = ''; edRender(); }));
+$('edDrop').addEventListener('click', async () => {
+  if (!confirm('Odbaciti sve izmene koje još nisu sačuvane?')) return;
+  try { const res = await edReq({ op: 'struct' }, 'Učitavam ponovo…'); edLoad(res.struct); if (E.view === 'chans') { E.view = 'groups'; } status($('edStatus'), 'Izmene su odbačene.', 'ok'); edRender(); }
+  catch (e) { status($('edStatus'), netErr(e), 'err'); }
+});
+$('edBack').addEventListener('click', () => {
+  if (edPending() && !confirm('Imate nesačuvane izmene. Izaći bez čuvanja?')) return;
+  show('lists');
+});
+$('edSave').addEventListener('click', async () => {
+  const body = { op: 'apply' };
+  if (E.gDirty.size) body.groups = E.groups.filter((g) => E.gDirty.has(g.k)).map((g) => ({ k: g.k, alias: g.alias, hidden: g.hidden }));
+  if (E.gOrder) body.gorder = E.groups.map((g) => g.k);
+  const ch = Object.keys(E.chans).filter((k) => E.chans[k].dirty.size || E.chans[k].order).map((k) => {
+    const C = E.chans[k], x = { g: k };
+    if (C.order) x.order = C.items.map((c) => c.k);
+    if (C.dirty.size) x.items = C.items.filter((c) => C.dirty.has(c.k)).map((c) => ({ k: c.k, n: c.n === c.o ? '' : c.n, h: c.h }));
+    return x;
+  });
+  if (ch.length) body.chans = ch;
+  if (E.favDirty) body.fav = E.fav.map((f) => f.k);
+  const ug = E.ugs.filter((u) => u.dirty && !(u.isNew && u.del)).map((u) => ({ id: u.isNew ? '' : u.id, name: u.name, items: u.items.map((c) => c.k), del: !!u.del }));
+  if (ug.length) body.ugs = ug;
+  $('edSave').disabled = true;
+  try {
+    const res = await edReq(body, 'Šaljem izmene na uređaj…');
+    const view = E.view, cur = E.view === 'chans' ? E.cur : null;
+    edLoad(res.struct);
+    if (cur) { try { const r2 = await edReq({ op: 'chans', g: cur }, 'Osvežavam prikaz…'); E.chans[cur] = { items: r2.chans.items, dirty: new Set(), order: false }; E.view = view; E.cur = cur; } catch (e) { E.view = 'groups'; } }
+    else if (view === 'ug') E.view = 'ugs';
+    if (res.lists) lists = res.lists;
+    edRender();
+    status($('edStatus'), (res.msg || 'Sačuvano.') + ' ✓', 'ok');
+  } catch (e) { status($('edStatus'), netErr(e), 'err'); edBar(); }
+});
 }
 </script>
 </body>
