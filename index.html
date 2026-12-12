@@ -343,6 +343,7 @@ $('cf').addEventListener('submit', async (e) => {
     if (!res.ok && !res.lists) throw new Error(res.error);
     renderLists(res);
     if (!res.ok) status($('lstatus'), res.error, 'err');
+    else if (M.pendingUrl) { const u = M.pendingUrl; M.pendingUrl = ''; viaDevice(u); }
   } catch (err) { status(st, netErr(err), 'err'); }
   finally { $('go').disabled = false; }
 });
@@ -451,7 +452,7 @@ $('force').addEventListener('click', async () => {
   try { await send(list, st); } catch (err) { status(st, netErr(err), 'err'); } finally { formBusy(false); }
 });
 /* ---------- M3U editor: open a big M3U, drop groups, edit text, save. Works on offsets into one string, parses in slices so the page never freezes. ---------- */
-const M = { dev: null, text: '', name: 'lista', head: 0, es: [], ee: [], eg: [], groups: [], counts: [], keep: [], editG: -1, from: 'connect', url: '' };
+const M = { pendingUrl: '', dev: null, text: '', name: 'lista', head: 0, es: [], ee: [], eg: [], groups: [], counts: [], keep: [], editG: -1, from: 'connect', url: '' };
 const NOGROUP = '(bez grupe)';
 const fmtMB = (n) => n >= 1048576 ? (n / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
 const nfmt = (n) => n.toLocaleString('sr-RS');
@@ -564,6 +565,33 @@ function m3uMode() {
   const sel = $('mDevList'); sel.textContent = '';
   lists2.forEach((l) => sel.append(el('option', { value: l.id, textContent: l.name + ' (' + l.channels + ' kanala)' })));
 }
+/** The page can't read [u] (http link, CORS): the device loads it. Uses the device's list with this link, or adds it, then opens its groups. */
+function sameList(l, u) {
+  if (l.url === u) return true;
+  const h = (x) => { try { return new URL(x).host.toLowerCase(); } catch (e) { return ''; } };
+  const m = /[?&]username=([^&]+)/i.exec(u);
+  return !!m && h(l.url) === h(u) && l.username === decodeURIComponent(m[1]);
+}
+async function viaDevice(u) {
+  if (!dev || !dev.online) {
+    M.pendingUrl = u; show('connect');
+    return status($('cstatus'), 'Upišite kod uređaja. Posle povezivanja uređaj učitava listu, pa birate grupe.', 'ok');
+  }
+  const have = lists.find((l) => sameList(l, u));
+  if (have) return devGroups(have);
+  show('lists');
+  const st = $('lstatus'), text = 'Uređaj učitava listu (velika lista može da traje par minuta)…';
+  try {
+    status(st, text);
+    const res = await request({ op: 'add', list: { type: 'm3u', name: '', url: u, epgUrl: '', backups: [] } }, 300000, (sec) => status(st, text + ' ' + sec + ' s'));
+    if (!res) return status(st, 'Uređaj se nije javio. Da li je Dizi TV otvoren?', 'err');
+    if (!res.ok) return status(st, 'Uređaj javlja: ' + res.error, 'err');
+    renderLists(res);
+    const l = (res.lists || []).find((x) => sameList(x, u)) || (res.lists || [])[res.lists.length - 1];
+    status(st, (res.msg || 'Lista je dodata.') + ' Sada izaberite grupe.', 'ok');
+    if (l) await devGroups(l);
+  } catch (e) { status(st, netErr(e), 'err'); }
+}
 /** "Smanji listu" on a device list: the device sends its groups, the user unticks some, the device leaves them out from now on. */
 async function devGroups(l) {
   const st = $('lstatus'), btns = document.querySelectorAll('#lists button'); btns.forEach((b) => { b.disabled = true; });
@@ -637,8 +665,9 @@ $('mget').addEventListener('click', async () => {
     mbar(null);
     st.textContent = ''; st.className = 'status err';
     st.append((e.message === 'mixed' ? 'Ova stranica je https, a link je http, pa ga pregledač ne pušta da ga otvori.' : 'Pregledač ne može da otvori ovaj link direktno (server to ne dozvoljava ili nije dostupan).') +
-      '\nOtvorite link u novom jezičku, snimite fajl (Ctrl+S ako se prikaže tekst) i ubacite ga gore. ',
-      el('a', { href: u, target: '_blank', rel: 'noopener noreferrer', textContent: 'Otvori link u novom jezičku' }));
+      '\nNajlakše: neka listu učita Dizi TV na uređaju, pa ovde birate grupe.',
+      el('button', { className: 'btn main wide', type: 'button', textContent: dev && dev.online ? 'Učitaj preko uređaja' : 'Učitaj preko uređaja (upišite kod uređaja)', onclick: () => viaDevice(u) }),
+      el('div', { className: 'hint', textContent: 'Ili: otvorite link u novom jezičku, snimite fajl i ubacite ga gore. ' }, [el('a', { href: u, target: '_blank', rel: 'noopener noreferrer', textContent: 'Otvori link' })]));
   } finally { $('mget').disabled = false; }
 });
 
