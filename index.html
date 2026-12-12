@@ -56,6 +56,7 @@ input:focus,button:focus-visible{outline:3px solid var(--acc);outline-offset:1px
 .g .gc{color:var(--mut);font-size:14px;flex:none}
 .g.out .gn{text-decoration:line-through;color:var(--mut)}
 .g button{min-height:34px;padding:0 10px;font-size:14px}
+select{font:inherit;padding:0 10px;min-height:46px}
 textarea{width:100%;min-height:50vh;font:13px/1.4 ui-monospace,Consolas,monospace;padding:10px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);white-space:pre;overflow-wrap:normal;overflow:auto}
 [hidden]{display:none!important}
 </style>
@@ -147,6 +148,12 @@ textarea{width:100%;min-height:50vh;font:13px/1.4 ui-monospace,Consolas,monospac
         <button class="btn" type="button" id="mText">Ceo tekst</button>
         <button class="btn" type="button" id="mNew">Druga lista</button>
         <button class="btn main" type="button" id="mSave" style="flex:1">Snimi .m3u</button>
+        <button class="btn main" type="button" id="mDevSave" style="flex:1" hidden>Sačuvaj na uređaju</button>
+      </div>
+      <div id="mDevBox" hidden>
+        <label for="mDevList">Izbaci ove grupe i iz liste na uređaju</label>
+        <div class="pw"><select id="mDevList" class="btn" style="flex:1;width:auto"></select><button class="btn main" type="button" id="mDevSend" style="width:auto">Pošalji na uređaj</button></div>
+        <div class="hint">Uređaj pamti izbačene grupe i izbacuje ih i kad se lista osveži. Šalju se samo izbačene grupe; izmene teksta ostaju samo u snimljenom fajlu.</div>
       </div>
       <div class="status" id="mstatus2" role="status"></div>
     </div>
@@ -287,11 +294,12 @@ function renderLists(res) {
     const card = el('div', { className: 'card list' + (l.enabled ? '' : ' off') }, [
       el('h2', { textContent: l.name + (l.enabled ? '' : ' (isključena)') }),
       el('div', { className: 'meta', textContent: kind + ' · ' + host(l.url) + who }),
-      el('div', { className: 'meta', textContent: l.channels + ' kanala' + (l.loadedAt ? ' · učitana ' + day(l.loadedAt) : '') }),
+      el('div', { className: 'meta', textContent: l.channels + ' kanala' + (l.skip ? ' · izbačeno grupa: ' + l.skip : '') + (l.loadedAt ? ' · učitana ' + day(l.loadedAt) : '') }),
       exp,
       el('div', { className: 'row' }, [
         el('button', { className: 'btn', type: 'button', textContent: 'Izmeni', onclick: () => openForm(l) }),
         el('button', { className: 'btn', type: 'button', textContent: 'Osveži', onclick: () => act({ op: 'refresh', id: l.id }, 'Osvežavam „' + l.name + '“ na uređaju…') }),
+        el('button', { className: 'btn', type: 'button', textContent: 'Smanji listu', title: 'Izbaci grupe koje ne gledate', onclick: () => devGroups(l) }),
         el('button', { className: 'btn danger', type: 'button', textContent: 'Obriši', onclick: () => { if (confirm('Obrisati listu „' + l.name + '“ sa uređaja?')) act({ op: 'delete', id: l.id }, 'Brišem „' + l.name + '“…'); } }),
       ]),
     ]);
@@ -443,7 +451,7 @@ $('force').addEventListener('click', async () => {
   try { await send(list, st); } catch (err) { status(st, netErr(err), 'err'); } finally { formBusy(false); }
 });
 /* ---------- M3U editor: open a big M3U, drop groups, edit text, save. Works on offsets into one string, parses in slices so the page never freezes. ---------- */
-const M = { text: '', name: 'lista', head: 0, es: [], ee: [], eg: [], groups: [], counts: [], keep: [], editG: -1, from: 'connect', url: '' };
+const M = { dev: null, text: '', name: 'lista', head: 0, es: [], ee: [], eg: [], groups: [], counts: [], keep: [], editG: -1, from: 'connect', url: '' };
 const NOGROUP = '(bez grupe)';
 const fmtMB = (n) => n >= 1048576 ? (n / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
 const nfmt = (n) => n.toLocaleString('sr-RS');
@@ -495,6 +503,12 @@ function m3uParts(all, overG, overText) {
 }
 function keptSize() { let n = M.head, ch = 0, gs = 0; for (let i = 0; i < M.es.length; i++) if (M.keep[M.eg[i]]) { n += M.ee[i] - M.es[i]; ch++; } M.keep.forEach((k) => { if (k) gs++; }); return { n, ch, gs }; }
 function m3uSummary() {
+  if (M.dev) {
+    let gs = 0, ch = 0, out = 0; M.groups.forEach((g, i) => { if (M.keep[i]) { gs++; ch += M.counts[i]; } else out++; });
+    $('msum').textContent = M.name + ' (na uređaju): ' + nfmt(M.groups.length) + ' grupa' + '\nOstaje: ' + nfmt(gs) + ' grupa, ' + nfmt(ch) + ' kanala' + (out ? ' · izbačeno grupa: ' + nfmt(out) : '');
+    $('msum').style.whiteSpace = 'pre-line'; $('mDevSave').disabled = gs === 0;
+    return;
+  }
   const k = keptSize();
   $('msum').textContent = M.name + ': ' + nfmt(M.groups.length) + ' grupa, ' + nfmt(M.es.length) + ' kanala, ' + fmtMB(M.text.length) +
     (k.ch === M.es.length ? '' : '\nOstaje: ' + nfmt(k.gs) + ' grupa, ' + nfmt(k.ch) + ' kanala, ' + fmtMB(k.n) + ' (izbačeno ' + nfmt(M.es.length - k.ch) + ' kanala)');
@@ -510,8 +524,8 @@ function renderGroups() {
     const cb = el('input', { type: 'checkbox', checked: M.keep[i] }); cb.dataset.g = i;
     const row = el('div', { className: 'g' + (M.keep[i] ? '' : ' out') }, [cb,
       el('span', { className: 'gn', textContent: M.groups[i] }),
-      el('span', { className: 'gc', textContent: nfmt(M.counts[i]) }),
-      el('button', { className: 'btn', type: 'button', textContent: 'Tekst', title: 'Izmeni kanale ove grupe kao tekst' })]);
+      el('span', { className: 'gc', textContent: M.counts[i] < 0 ? 'izbačena' : nfmt(M.counts[i]) })].concat(M.dev ? [] :
+      [el('button', { className: 'btn', type: 'button', textContent: 'Tekst', title: 'Izmeni kanale ove grupe kao tekst' })]));
     row.dataset.g = i; frag.append(row);
   }
   box.append(frag); m3uSummary();
@@ -537,9 +551,60 @@ async function m3uOpen(text, name) {
   await m3uParse(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text, false);
   status(st, '');
   $('mfind').value = ''; status($('mstatus2'), '');
+  M.dev = null; m3uMode();
   $('m3uGroups').hidden = false; $('m3uText').hidden = true;
   renderGroups();
 }
+/** File mode (save .m3u, text, optional send to a device list) or device mode (groups of a list on the device). */
+function m3uMode() {
+  const d = !!M.dev;
+  $('m3uLoad').hidden = d; $('mText').hidden = d; $('mSave').hidden = d; $('mNew').hidden = d; $('mDevSave').hidden = !d;
+  const lists2 = dev && dev.online ? lists : [];
+  $('mDevBox').hidden = d || !lists2.length;
+  const sel = $('mDevList'); sel.textContent = '';
+  lists2.forEach((l) => sel.append(el('option', { value: l.id, textContent: l.name + ' (' + l.channels + ' kanala)' })));
+}
+/** "Smanji listu" on a device list: the device sends its groups, the user unticks some, the device leaves them out from now on. */
+async function devGroups(l) {
+  const st = $('lstatus'), btns = document.querySelectorAll('#lists button'); btns.forEach((b) => { b.disabled = true; });
+  const text = 'Uređaj šalje grupe liste „' + l.name + '“…';
+  try {
+    status(st, text);
+    const res = await request({ op: 'groups', id: l.id }, 40000, (s) => status(st, text + ' ' + s + ' s'));
+    if (!res) return status(st, 'Uređaj se nije javio. Da li je Dizi TV otvoren?', 'err');
+    if (!res.ok || !res.groups) return status(st, res.error || 'Ovaj uređaj ima stariju verziju Dizi TV bez opcije Smanji listu. Ažurirajte aplikaciju.', 'err');
+    status(st, '');
+    const gr = res.groups.groups || [], skip = res.groups.skip || [];
+    const names = gr.map((g) => g.name), counts = gr.map((g) => g.n);
+    skip.forEach((g) => { if (!names.includes(g)) { names.push(g); counts.push(-1); } });
+    Object.assign(M, { dev: { id: l.id }, name: l.name, groups: names, counts, keep: names.map((g) => !skip.includes(g)), text: '', es: [], ee: [], eg: [] });
+    m3uMode(); $('mfind').value = ''; status($('mstatus2'), ''); status($('mstatus'), '');
+    $('m3uGroups').hidden = false; $('m3uText').hidden = true;
+    M.from = 'lists'; show('m3u'); renderGroups();
+  } catch (e) { status(st, netErr(e), 'err'); }
+  finally { btns.forEach((b) => { b.disabled = false; }); }
+}
+async function sendSkip(id, skip, st, btn) {
+  const text = 'Uređaj ponovo učitava listu bez izbačenih grupa…';
+  btn.disabled = true;
+  try {
+    status(st, 'Šaljem…');
+    const res = await request({ op: 'skip', id, skip }, 300000, (s) => status(st, text + ' ' + s + ' s'));
+    if (!res) return status(st, 'Poslato, ali se uređaj još nije javio. Da li je Dizi TV otvoren?', 'err');
+    if (!res.ok) return status(st, 'Uređaj javlja: ' + res.error, 'err');
+    renderLists(res);
+    status($('lstatus'), res.msg || 'Gotovo.', 'ok');
+  } catch (e) { status(st, netErr(e), 'err'); }
+  finally { btn.disabled = false; }
+}
+$('mDevSave').addEventListener('click', () => sendSkip(M.dev.id, M.groups.filter((g, i) => !M.keep[i]), $('mstatus2'), $('mDevSave')));
+$('mDevSend').addEventListener('click', () => {
+  const id = $('mDevList').value, l = lists.find((x) => String(x.id) === id);
+  const skip = M.groups.filter((g, i) => !M.keep[i]);
+  if (!l) return;
+  if (!confirm('Na uređaju iz liste „' + l.name + '“ izbaciti ' + skip.length + ' grupa? (Grupe se upoređuju po nazivu.)')) return;
+  sendSkip(l.id, skip, $('mstatus2'), $('mDevSend'));
+});
 async function m3uFile(f) {
   if (!f) return;
   const st = $('mstatus');
@@ -620,7 +685,12 @@ $('mSave').addEventListener('click', () => {
   status($('mstatus2'), 'Snimljeno: ' + a.download + ' (' + fmtMB(blob.size) + ')', 'ok');
 });
 $('mNew').addEventListener('click', () => { Object.assign(M, { text: '', es: [], ee: [], eg: [], groups: [], counts: [], keep: [] }); $('m3uGroups').hidden = true; status($('mstatus'), ''); $('mgroups').textContent = ''; });
-function openM3u(from) { M.from = from; show('m3u'); }
+function openM3u(from) {
+  M.from = from;
+  if (M.dev) { Object.assign(M, { dev: null, groups: [], counts: [], keep: [] }); $('m3uGroups').hidden = true; }
+  m3uMode(); if (!M.groups.length) $('m3uGroups').hidden = true;
+  show('m3u');
+}
 $('openM3u').addEventListener('click', () => openM3u('connect'));
 $('openM3u2').addEventListener('click', () => openM3u('lists'));
 $('mBack').addEventListener('click', () => { if (!$('m3uText').hidden) closeText(); show(M.from === 'lists' && dev && dev.online ? 'lists' : 'connect'); });
