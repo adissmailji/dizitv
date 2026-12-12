@@ -213,6 +213,7 @@ const B32 = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 const $ = (id) => document.getElementById(id);
 const enc = new TextEncoder(), dec = new TextDecoder();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let busyRelay = 0;   // last time ntfy.sh answered 429 (too many requests from this internet address)
 let type = 'xtream', dev = null /* {code, pub, topic} */, lists = [], editing = null;
 
 const b64 = (u8) => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); };
@@ -248,9 +249,28 @@ async function unseal(key, ctB64) {
 }
 async function poll(topic) {
   const r = await fetch(RELAY + '/' + topic + '/json?poll=1&since=all', { cache: 'no-store' });
-  if (r.status === 429) return [];
+  if (r.status === 429) { busyRelay = Date.now(); return []; }
   if (!r.ok) throw new Error('Servis za prenos: HTTP ' + r.status);
   return (await r.text()).split('\n').filter(Boolean).map((l) => { try { const m = JSON.parse(l); const x = JSON.parse(m.message); return x && x.dz === 1 ? x : null; } catch (e) { return null; } }).filter(Boolean);
+}
+/** Reads the topic as a live stream until [take] returns true (true) or [ms] pass / the stream fails (false). */
+async function streamUntil(topic, take, ms) {
+  const ac = new AbortController(), t = setTimeout(() => ac.abort(), ms);
+  try {
+    const r = await fetch(RELAY + '/' + topic + '/json?since=' + Math.floor(Date.now() / 1000 - 60), { cache: 'no-store', signal: ac.signal });
+    if (r.status === 429) busyRelay = Date.now();
+    if (!r.ok || !r.body) return false;
+    const rd = r.body.getReader(), td = new TextDecoder(); let buf = '';
+    for (;;) {
+      const { done, value } = await rd.read(); if (done) return false;
+      buf += td.decode(value, { stream: true });
+      let nl;
+      while ((nl = buf.indexOf('\n')) >= 0) {
+        const line = buf.slice(0, nl); buf = buf.slice(nl + 1);
+        try { const m = JSON.parse(line); if (m.event === 'message') { const x = JSON.parse(m.message); if (x && x.dz === 1 && take(x)) { ac.abort(); return true; } } } catch (e) { /* keepalive / other */ }
+      }
+    }
+  } catch (e) { return false; } finally { clearTimeout(t); }
 }
 async function publish(topic, obj) {
   for (let k = 0; k < 6; k++) {
@@ -261,10 +281,18 @@ async function publish(topic, obj) {
   }
   throw new Error('Servis za prenos je zauzet. Pokušajte za minut.');
 }
-async function findDevice(code) {
+/** Finds the device's key. When the relay says "too many requests" (429: this page and the device share one internet address
+ * and editing makes many requests) it waits and asks again instead of reporting "not found". */
+async function findDevice(code, onBusy) {
   const topic = await topicOf(code);
-  for (const m of (await poll(topic)).reverse()) if (m.t === 'key' && m.pk && await deviceCode(m.pk) === code) return { code, pub: m.pk, topic };
-  return null;
+  for (let k = 0; k < 8; k++) {
+    busyRelay = 0;
+    for (const m of (await poll(topic)).reverse()) if (m.t === 'key' && m.pk && await deviceCode(m.pk) === code) return { code, pub: m.pk, topic };
+    if (!busyRelay) return null;
+    if (onBusy) onBusy(k);
+    await sleep(6000 + k * 3000);
+  }
+  throw new Error('Servis za prenos (ntfy.sh) je trenutno zauzet: sa vaše internet adrese stiglo je previše zahteva. Sačekajte 2–3 minuta i pokušajte ponovo.');
 }
 /** Sends a request and waits for the device's answer (null after [waitMs]). */
 async function request(body, waitMs, onWait) {
@@ -273,18 +301,19 @@ async function request(body, waitMs, onWait) {
   const ct = await seal(s.key, JSON.stringify(Object.assign({ dz: 'dizitv-req', v: 1, sentAt: Date.now() }, body)));
   const parts = ct.match(/.{1,3400}/g) || [''];
   for (let i = 0; i < parts.length; i++) await publish(dev.topic, { dz: 1, t: 'req', pk: s.pk, id, i, n: parts.length, ct: parts[i] });
-  const t0 = Date.now();
-  while (Date.now() - t0 < waitMs) {
-    await sleep(3000);
-    if (onWait) onWait(Math.round((Date.now() - t0) / 1000));
-    const got = (await poll(dev.topic)).filter((m) => m.t === 'res' && m.id === id);
-    const n = got.length ? got[0].n : 0, byI = {};
-    got.forEach((m) => { byI[m.i] = m.ct; });
-    if (n && Object.keys(byI).length >= n) {
-      let all = ''; for (let i = 0; i < n; i++) all += byI[i];
-      return JSON.parse(await unseal(s.key, all));
+  const t0 = Date.now(), byI = {}; let n = 0;
+  const take = (m) => { if (m.t === 'res' && m.id === id) { n = m.n; byI[m.i] = m.ct; } return n && Object.keys(byI).length >= n; };
+  // One open connection (ntfy stream) instead of a request every 3 s: ntfy.sh limits requests per internet address,
+  // and the device on the same home network polls too. Falls back to slow polling if streaming fails.
+  const tick = onWait ? setInterval(() => onWait(Math.round((Date.now() - t0) / 1000)), 1000) : 0;
+  try {
+    if (await streamUntil(dev.topic, take, waitMs)) { let all = ''; for (let i = 0; i < n; i++) all += byI[i]; return JSON.parse(await unseal(s.key, all)); }
+    let wait = 3000;
+    while (Date.now() - t0 < waitMs) {
+      await sleep(wait); wait = Math.min(wait + 2000, 10000);
+      if ((await poll(dev.topic)).some(take)) { let all = ''; for (let i = 0; i < n; i++) all += byI[i]; return JSON.parse(await unseal(s.key, all)); }
     }
-  }
+  } finally { clearInterval(tick); }
   return null;
 }
 
@@ -368,7 +397,7 @@ $('cf').addEventListener('submit', async (e) => {
   $('go').disabled = true;
   try {
     status(st, 'Tražim uređaj…');
-    dev = await findDevice(code);
+    dev = await findDevice(code, (k) => status(st, 'Servis za prenos je zauzet (previše zahteva), čekam pa pokušavam ponovo… (' + (k + 1) + '/8)'));
     if (!dev) throw new Error('Uređaj sa ovim kodom nije pronađen.\nOtvorite Dizi TV na uređaju (Podešavanja › Kod uređaja), sačekajte par sekundi i pokušajte ponovo. Proverite i da li je kod tačan.');
     const msg = 'Uređaj pronađen. Čekam da pošalje liste (Dizi TV mora biti otvoren)…';
     status(st, msg);
