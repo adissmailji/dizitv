@@ -127,7 +127,7 @@ textarea{width:100%;min-height:50vh;font:13px/1.4 ui-monospace,Consolas,monospac
     <p class="lead">Otvorite M3U listu, izbacite grupe koje ne gledate (ili izmenite tekst) i snimite manju listu.</p>
     <div class="card" id="m3uLoad">
       <div class="m3u-drop" id="drop" tabindex="0">Prevucite .m3u fajl ovde ili <b>kliknite da ga izaberete</b></div>
-      <input type="file" id="mfile" accept=".m3u,.m3u8,.txt,audio/x-mpegurl,application/x-mpegurl,text/plain" hidden>
+      <input type="file" id="mfile" hidden>
       <label for="murl">ili M3U link</label>
       <div class="pw"><input id="murl" placeholder="http://server.com/lista.m3u" inputmode="url" spellcheck="false"><button type="button" class="btn" id="mget" style="width:auto">Učitaj</button></div>
       <div class="hint">Mnogi serveri ne dozvoljavaju pregledaču da otvori link direktno. Tada otvorite link u novom jezičku, snimite fajl i ubacite ga gore.</div>
@@ -299,7 +299,7 @@ function renderLists(res) {
       el('div', { className: 'row' }, [
         el('button', { className: 'btn', type: 'button', textContent: 'Izmeni', onclick: () => openForm(l) }),
         el('button', { className: 'btn', type: 'button', textContent: 'Osveži', onclick: () => act({ op: 'refresh', id: l.id }, 'Osvežavam „' + l.name + '“ na uređaju…') }),
-        el('button', { className: 'btn', type: 'button', textContent: 'Smanji listu', title: 'Izbaci grupe koje ne gledate', onclick: () => devGroups(l) }),
+        el('button', { className: 'btn', type: 'button', textContent: 'Uredi listu', title: 'Izbaci grupe koje ne gledate', onclick: () => devGroups(l) }),
         el('button', { className: 'btn danger', type: 'button', textContent: 'Obriši', onclick: () => { if (confirm('Obrisati listu „' + l.name + '“ sa uređaja?')) act({ op: 'delete', id: l.id }, 'Brišem „' + l.name + '“…'); } }),
       ]),
     ]);
