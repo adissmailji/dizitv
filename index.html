@@ -269,11 +269,27 @@ async function partText(x) {
     const r = await fetch(x._url, { cache: 'no-store' });
     if (r.status === 429) { await sleep(5000); continue; }
     if (!r.ok) throw new Error('Odgovor uređaja više nije na servisu za prenos (HTTP ' + r.status + '). Pokušajte ponovo.');
-    return await r.text();
+    return (await r.text()).trim();
   }
   throw new Error('Servis za prenos je zauzet. Pokušajte za minut.');
 }
 async function joinParts(byI, n) { let all = ''; for (let i = 0; i < n; i++) all += await partText(byI[i]); return all; }
+const B64 = /^[A-Za-z0-9+/]*={0,2}$/;
+/** Opens the device's answer; if it arrived damaged or incomplete, collects it again from the relay's history (once). */
+async function openAnswer(key, byI, n, id) {
+  let ct = await joinParts(byI, n);
+  if (!ct || ct.length % 4 !== 0 || !B64.test(ct)) {
+    await sleep(2500);
+    const again = {}; let n2 = 0;
+    for (const m of await poll(dev.topic)) if (m.t === 'res' && m.id === id) { if (m.n !== n2) { n2 = m.n; for (const k in again) delete again[k]; } again[m.i] = m.f === 1 ? m : m.ct; }
+    if (n2 && Object.keys(again).length >= n2) ct = await joinParts(again, n2);
+    if (!ct || ct.length % 4 !== 0 || !B64.test(ct)) {
+      const info = Object.keys(byI).map((i) => i + ':' + (byI[i] && byI[i]._url ? 'fajl' : typeof byI[i] === 'string' ? byI[i].length : '?')).join(',');
+      throw new Error('Odgovor uređaja je stigao oštećen (delova ' + n + ', ' + info + ', dužina ' + (ct ? ct.length : 0) + '). Pokušajte ponovo; ako se ponovi, pošaljite mi ovu poruku.');
+    }
+  }
+  return JSON.parse(await unseal(key, ct));
+}
 const QUOTA = 'Servis za prenos (ntfy.sh) je danas potrošio besplatnu granicu poruka za vašu internet adresu. Pokušajte ponovo za nekoliko sati.';
 /** Reads the topic as a live stream until [take] returns true (true) or [ms] pass / the stream fails (false). */
 async function streamUntil(topic, take, ms) {
@@ -324,16 +340,20 @@ async function request(body, waitMs, onWait) {
   const ct = await seal(s.key, JSON.stringify(Object.assign({ dz: 'dizitv-req', v: 1, sentAt: Date.now() }, body)));
   await sendParts({ t: 'req', pk: s.pk, id }, ct);
   const t0 = Date.now(), byI = {}; let n = 0;
-  const take = (m) => { if (m.t === 'res' && m.id === id) { n = m.n; byI[m.i] = m.f === 1 ? m : m.ct; } return n && Object.keys(byI).length >= n; };
+  // A device may answer twice (as a file, or again in pieces): parts of answers with a different count are not mixed.
+  const take = (m) => {
+    if (m.t === 'res' && m.id === id) { if (m.n !== n) { n = m.n; for (const k in byI) delete byI[k]; } byI[m.i] = m.f === 1 ? m : m.ct; }
+    return n && Object.keys(byI).length >= n;
+  };
   // One open connection (ntfy stream) instead of a request every 3 s: ntfy.sh limits requests per internet address,
   // and the device on the same home network polls too. Falls back to slow polling if streaming fails.
   const tick = onWait ? setInterval(() => onWait(Math.round((Date.now() - t0) / 1000)), 1000) : 0;
   try {
-    if (await streamUntil(dev.topic, take, waitMs)) return JSON.parse(await unseal(s.key, await joinParts(byI, n)));
+    if (await streamUntil(dev.topic, take, waitMs)) return await openAnswer(s.key, byI, n, id);
     let wait = 3000;
     while (Date.now() - t0 < waitMs) {
       await sleep(wait); wait = Math.min(wait + 2000, 10000);
-      if ((await poll(dev.topic)).some(take)) return JSON.parse(await unseal(s.key, await joinParts(byI, n)));
+      if ((await poll(dev.topic)).some(take)) return await openAnswer(s.key, byI, n, id);
     }
   } finally { clearInterval(tick); }
   return null;
