@@ -134,7 +134,7 @@ textarea{width:100%;min-height:50vh;font:13px/1.4 ui-monospace,Consolas,monospac
       </div>
       <label for="backups">Rezervne adrese (nije obavezno, odvojite zarezom)</label>
       <input id="backups" inputmode="url" spellcheck="false">
-      <label for="epg">EPG adresa (nije obavezno)</label>
+      <label for="epg">EPG adrese (nije obavezno). Više adresa odvojite zarezom (za sada samo Android).</label>
       <input id="epg" inputmode="url" spellcheck="false">
       <div class="row"><button class="btn" id="cancel" type="button">Nazad</button><button class="btn" id="check" type="button">Proveri listu</button><button class="btn main" id="save" type="submit" style="flex:1">Pošalji na uređaj</button></div>
       <div class="hint">Pre slanja uređaj proveri listu (nalog, lozinku, datum isteka) i doda je samo ako radi.</div>
@@ -251,8 +251,30 @@ async function poll(topic) {
   const r = await fetch(RELAY + '/' + topic + '/json?poll=1&since=all', { cache: 'no-store' });
   if (r.status === 429) { busyRelay = Date.now(); return []; }
   if (!r.ok) throw new Error('Servis za prenos: HTTP ' + r.status);
-  return (await r.text()).split('\n').filter(Boolean).map((l) => { try { const m = JSON.parse(l); const x = JSON.parse(m.message); return x && x.dz === 1 ? x : null; } catch (e) { return null; } }).filter(Boolean);
+  return (await r.text()).split('\n').filter(Boolean).map((l) => { try { return ours(JSON.parse(l)); } catch (e) { return null; } }).filter(Boolean);
 }
+/** Our message from a relay event; a large one comes as a file (f:1), its address is kept in _url. */
+function ours(m) {
+  if (m.event !== 'message' || !m.message) return null;
+  const x = JSON.parse(m.message);
+  if (!x || x.dz !== 1) return null;
+  if (x.f === 1 && m.attachment && m.attachment.url) x._url = /^https?:/.test(m.attachment.url) ? m.attachment.url : RELAY + m.attachment.url;
+  return x;
+}
+/** Text of a message part: "ct" itself or the attached file. */
+async function partText(x) {
+  if (typeof x === 'string') return x;
+  if (!x || !x._url) return '';
+  for (let k = 0; k < 6; k++) {
+    const r = await fetch(x._url, { cache: 'no-store' });
+    if (r.status === 429) { await sleep(5000); continue; }
+    if (!r.ok) throw new Error('Odgovor uređaja više nije na servisu za prenos (HTTP ' + r.status + '). Pokušajte ponovo.');
+    return await r.text();
+  }
+  throw new Error('Servis za prenos je zauzet. Pokušajte za minut.');
+}
+async function joinParts(byI, n) { let all = ''; for (let i = 0; i < n; i++) all += await partText(byI[i]); return all; }
+const QUOTA = 'Servis za prenos (ntfy.sh) je danas potrošio besplatnu granicu poruka za vašu internet adresu. Pokušajte ponovo za nekoliko sati.';
 /** Reads the topic as a live stream until [take] returns true (true) or [ms] pass / the stream fails (false). */
 async function streamUntil(topic, take, ms) {
   const ac = new AbortController(), t = setTimeout(() => ac.abort(), ms);
@@ -267,15 +289,16 @@ async function streamUntil(topic, take, ms) {
       let nl;
       while ((nl = buf.indexOf('\n')) >= 0) {
         const line = buf.slice(0, nl); buf = buf.slice(nl + 1);
-        try { const m = JSON.parse(line); if (m.event === 'message') { const x = JSON.parse(m.message); if (x && x.dz === 1 && take(x)) { ac.abort(); return true; } } } catch (e) { /* keepalive / other */ }
+        try { const x = ours(JSON.parse(line)); if (x && take(x)) { ac.abort(); return true; } } catch (e) { /* keepalive / other */ }
       }
     }
   } catch (e) { return false; } finally { clearTimeout(t); }
 }
-async function publish(topic, obj) {
+async function publish(topic, obj, file) {
   for (let k = 0; k < 6; k++) {
-    const r = await fetch(RELAY + '/' + topic, { method: 'POST', body: JSON.stringify(obj) });
-    if (r.status === 429) { await sleep(5000); continue; }
+    const r = file == null ? await fetch(RELAY + '/' + topic, { method: 'POST', body: JSON.stringify(obj) })
+      : await fetch(RELAY + '/' + topic, { method: 'PUT', body: file, headers: { 'X-Message': JSON.stringify(obj), 'Filename': 'd.txt' } });
+    if (r.status === 429) { if (/42908|quota/.test(await r.text().catch(() => ''))) throw new Error(QUOTA); await sleep(5000); continue; }
     if (!r.ok) throw new Error('Servis za prenos: HTTP ' + r.status);
     return;
   }
@@ -287,7 +310,7 @@ async function findDevice(code, onBusy) {
   const topic = await topicOf(code);
   for (let k = 0; k < 8; k++) {
     busyRelay = 0;
-    for (const m of (await poll(topic)).reverse()) if (m.t === 'key' && m.pk && await deviceCode(m.pk) === code) return { code, pub: m.pk, topic };
+    for (const m of (await poll(topic)).reverse()) if (m.t === 'key' && m.pk && await deviceCode(m.pk) === code) return { code, pub: m.pk, topic, files: m.f === 1 };
     if (!busyRelay) return null;
     if (onBusy) onBusy(k);
     await sleep(6000 + k * 3000);
@@ -299,31 +322,36 @@ async function request(body, waitMs, onWait) {
   const s = await sessionKey();
   const id = hex(crypto.getRandomValues(new Uint8Array(6)));
   const ct = await seal(s.key, JSON.stringify(Object.assign({ dz: 'dizitv-req', v: 1, sentAt: Date.now() }, body)));
-  const parts = ct.match(/.{1,3400}/g) || [''];
-  for (let i = 0; i < parts.length; i++) await publish(dev.topic, { dz: 1, t: 'req', pk: s.pk, id, i, n: parts.length, ct: parts[i] });
+  await sendParts({ t: 'req', pk: s.pk, id }, ct);
   const t0 = Date.now(), byI = {}; let n = 0;
-  const take = (m) => { if (m.t === 'res' && m.id === id) { n = m.n; byI[m.i] = m.ct; } return n && Object.keys(byI).length >= n; };
+  const take = (m) => { if (m.t === 'res' && m.id === id) { n = m.n; byI[m.i] = m.f === 1 ? m : m.ct; } return n && Object.keys(byI).length >= n; };
   // One open connection (ntfy stream) instead of a request every 3 s: ntfy.sh limits requests per internet address,
   // and the device on the same home network polls too. Falls back to slow polling if streaming fails.
   const tick = onWait ? setInterval(() => onWait(Math.round((Date.now() - t0) / 1000)), 1000) : 0;
   try {
-    if (await streamUntil(dev.topic, take, waitMs)) { let all = ''; for (let i = 0; i < n; i++) all += byI[i]; return JSON.parse(await unseal(s.key, all)); }
+    if (await streamUntil(dev.topic, take, waitMs)) return JSON.parse(await unseal(s.key, await joinParts(byI, n)));
     let wait = 3000;
     while (Date.now() - t0 < waitMs) {
       await sleep(wait); wait = Math.min(wait + 2000, 10000);
-      if ((await poll(dev.topic)).some(take)) { let all = ''; for (let i = 0; i < n; i++) all += byI[i]; return JSON.parse(await unseal(s.key, all)); }
+      if ((await poll(dev.topic)).some(take)) return JSON.parse(await unseal(s.key, await joinParts(byI, n)));
     }
   } finally { clearInterval(tick); }
   return null;
 }
 
+/** Small data = one message. Large data = one message with a file, if the device understands files (newer Dizi TV);
+ * otherwise pieces of 3400 characters. ntfy.sh allows about 250 messages a day per internet address. */
+async function sendParts(head, ct) {
+  if (dev.files && ct.length > 3400) return publish(dev.topic, Object.assign({ dz: 1, i: 0, n: 1, f: 1 }, head), ct);
+  const parts = ct.match(/.{1,3400}/g) || [''];
+  for (let i = 0; i < parts.length; i++) await publish(dev.topic, Object.assign({ dz: 1 }, head, { i, n: parts.length, ct: parts[i] }));
+}
 /** Device did not answer (closed, or an older Dizi TV): sends the list in the "Dodaj listu" format every version understands. */
 async function sendLegacy(list, st) {
   const s = await sessionKey();
   const ct = await seal(s.key, JSON.stringify(Object.assign({ dz: 'dizitv-list', v: 1, sentAt: Date.now() }, list)));
   const id = hex(crypto.getRandomValues(new Uint8Array(6)));
-  const parts = ct.match(/.{1,3400}/g) || [''];
-  for (let i = 0; i < parts.length; i++) await publish(dev.topic, { dz: 1, t: 'list', pk: s.pk, id, i, n: parts.length, ct: parts[i] });
+  await sendParts({ t: 'list', pk: s.pk, id }, ct);
   status(st, 'Poslato. Čekam da uređaj primi listu…');
   for (let k = 0; k < 12; k++) {
     await sleep(4000);
