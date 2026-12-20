@@ -202,13 +202,15 @@ textarea{width:100%;min-height:50vh;font:13px/1.4 ui-monospace,Consolas,monospac
   </section>
 
   <ol class="how">
-    <li>Dizi TV na uređaju treba da bude otvoren: izmene stižu za nekoliko sekundi. Nova lista poslata dok je uređaj isključen stiže kad ga uključite (najviše 12 sati kasnije).</li>
+    <li>Dizi TV na uređaju treba da bude otvoren: izmene stižu za nekoliko sekundi. Nova lista poslata dok je uređaj isključen stiže kad ga uključite (najviše 24 sata kasnije).</li>
     <li>Sve što se šalje je šifrovano za taj uređaj. Ova stranica ništa ne čuva. Ko zna kod uređaja, može da vidi i menja njegove liste, zato ga ne delite.</li>
   </ol>
 </main>
 <script>
 {
-const RELAY = new URLSearchParams(location.search).get('relay') || 'https://ntfy.sh';
+// Own relay first (all apps since Android 1.0.83 / LG 1.0.51 / Win 1.0.33 / Samsung 1.0.22), then ntfy.sh for older versions.
+const RELAYS = new URLSearchParams(location.search).get('relay') ? new URLSearchParams(location.search).get('relay').split(',') : ['https://dizitv-relay.adisdizi.workers.dev', 'https://ntfy.sh'];
+let RELAY = RELAYS[0];
 const B32 = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 const $ = (id) => document.getElementById(id);
 const enc = new TextEncoder(), dec = new TextDecoder();
@@ -290,7 +292,7 @@ async function openAnswer(key, byI, n, id) {
   }
   return JSON.parse(await unseal(key, ct));
 }
-const QUOTA = 'Servis za prenos (ntfy.sh) je danas potrošio besplatnu granicu poruka za vašu internet adresu. Pokušajte ponovo za nekoliko sati.';
+const QUOTA = 'Servis za prenos je danas potrošio besplatnu granicu poruka za vašu internet adresu. Pokušajte ponovo za nekoliko sati.';
 /** Reads the topic as a live stream until [take] returns true (true) or [ms] pass / the stream fails (false). */
 async function streamUntil(topic, take, ms) {
   const ac = new AbortController(), t = setTimeout(() => ac.abort(), ms);
@@ -326,12 +328,20 @@ async function findDevice(code, onBusy) {
   const topic = await topicOf(code);
   for (let k = 0; k < 8; k++) {
     busyRelay = 0;
-    for (const m of (await poll(topic)).reverse()) if (m.t === 'key' && m.pk && await deviceCode(m.pk) === code) return { code, pub: m.pk, topic, files: m.f === 1 };
-    if (!busyRelay) return null;
+    let busy = 0;
+    for (const r of RELAYS) {
+      RELAY = r;
+      let list = [];
+      try { list = await poll(topic); } catch (e) { if (r === RELAYS[RELAYS.length - 1] && !busy) throw e; continue; }
+      for (const m of list.reverse()) if (m.t === 'key' && m.pk && await deviceCode(m.pk) === code) return { code, pub: m.pk, topic, files: m.f === 1 };
+      if (busyRelay) busy = 1;
+    }
+    RELAY = RELAYS[0];
+    if (!busy) return null;
     if (onBusy) onBusy(k);
     await sleep(6000 + k * 3000);
   }
-  throw new Error('Servis za prenos (ntfy.sh) je trenutno zauzet: sa vaše internet adrese stiglo je previše zahteva. Sačekajte 2–3 minuta i pokušajte ponovo.');
+  throw new Error('Servis za prenos je trenutno zauzet: sa vaše internet adrese stiglo je previše zahteva. Sačekajte 2–3 minuta i pokušajte ponovo.');
 }
 /** Sends a request and waits for the device's answer (null after [waitMs]). */
 async function request(body, waitMs, onWait) {
@@ -385,7 +395,7 @@ function prettyCode(c) { return c.slice(0, 5) + '-' + c.slice(5); }
 function host(u) { const m = /^https?:\/\/([^/?#]+)/i.exec(u || ''); return m ? m[1] : (u || ''); }
 function day(ms) { const d = new Date(ms); return String(d.getDate()).padStart(2, '0') + '.' + String(d.getMonth() + 1).padStart(2, '0') + '.' + d.getFullYear(); }
 function el(tag, attrs, kids) { const e = document.createElement(tag); Object.assign(e, attrs || {}); (kids || []).forEach((k) => e.append(k)); return e; }
-function netErr(err) { return err && err.message === 'Failed to fetch' ? 'Nema veze sa servisom za prenos (ntfy.sh). Proverite internet.' : String(err && err.message || err); }
+function netErr(err) { return err && err.message === 'Failed to fetch' ? 'Nema veze sa servisom za prenos. Proverite internet.' : String(err && err.message || err); }
 
 function renderLists(res) {
   dev.online = true;
