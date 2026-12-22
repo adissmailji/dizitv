@@ -56,6 +56,7 @@ input:focus,button:focus-visible{outline:3px solid var(--acc);outline-offset:1px
 .g .gc{color:var(--mut);font-size:14px;flex:none}
 .g.out .gn{text-decoration:line-through;color:var(--mut)}
 .g button{min-height:34px;padding:0 10px;font-size:14px}
+.mbox{margin-top:20px;padding-top:4px;border-top:1px solid var(--line)}
 select{font:inherit;padding:0 10px;min-height:46px}
 textarea{width:100%;min-height:50vh;font:13px/1.4 ui-monospace,Consolas,monospace;padding:10px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);white-space:pre;overflow-wrap:normal;overflow:auto}
 .tabs{display:flex;gap:8px;margin-bottom:12px}
@@ -97,14 +98,14 @@ textarea{width:100%;min-height:50vh;font:13px/1.4 ui-monospace,Consolas,monospac
       <div class="status" id="cstatus" role="status"></div>
       <button class="btn wide" id="addOffline" type="button" hidden>Ipak dodaj novu listu (stiže kad se uređaj uključi)</button>
     </form>
-    <button class="btn wide" id="openM3u" type="button">Smanji preveliku M3U listu</button>
+    <button class="btn wide" id="openM3u" type="button">Ubaci M3U fajl</button>
   </section>
 
   <section id="lists" hidden>
     <div class="dev"><div><div class="name" id="devName">Uređaj</div><div class="mut" id="devCode"></div></div>
       <button class="btn" id="other" type="button">Drugi uređaj</button></div>
     <div id="items"></div>
-    <div class="row"><button class="btn main" id="add" type="button">+ Dodaj novu listu</button><button class="btn" id="reload" type="button">Osveži prikaz</button><button class="btn" id="openM3u2" type="button">Smanji M3U listu</button></div>
+    <div class="row"><button class="btn main" id="add" type="button">+ Dodaj novu listu</button><button class="btn" id="reload" type="button">Osveži prikaz</button><button class="btn" id="openM3u2" type="button">Ubaci M3U fajl</button></div>
     <div class="status" id="lstatus" role="status"></div>
   </section>
 
@@ -158,8 +159,8 @@ textarea{width:100%;min-height:50vh;font:13px/1.4 ui-monospace,Consolas,monospac
   </section>
 
   <section id="m3u" hidden>
-    <h1>Smanji M3U listu</h1>
-    <p class="lead">Otvorite M3U listu, izbacite grupe koje ne gledate (ili izmenite tekst) i snimite manju listu.</p>
+    <h1 id="m3uTitle">Ubaci M3U fajl</h1>
+    <p class="lead">Izaberite M3U fajl, po želji izbacite grupe koje ne gledate i pošaljite listu na uređaj ili je snimite na računar.</p>
     <div class="card" id="m3uLoad">
       <div class="m3u-drop" id="drop" tabindex="0">Prevucite .m3u fajl ovde ili <b>kliknite da ga izaberete</b></div>
       <input type="file" id="mfile" hidden>
@@ -182,12 +183,20 @@ textarea{width:100%;min-height:50vh;font:13px/1.4 ui-monospace,Consolas,monospac
       <div class="row">
         <button class="btn" type="button" id="mText">Ceo tekst</button>
         <button class="btn" type="button" id="mNew">Druga lista</button>
-        <button class="btn main" type="button" id="mSave" style="flex:1">Snimi .m3u</button>
+        <button class="btn" type="button" id="mSave" style="flex:1">Snimi .m3u</button>
         <button class="btn main" type="button" id="mDevSave" style="flex:1" hidden>Sačuvaj na uređaju</button>
       </div>
-      <div id="mDevBox" hidden>
-        <label for="mDevList">Izbaci ove grupe i iz liste na uređaju</label>
-        <div class="pw"><select id="mDevList" class="btn" style="flex:1;width:auto"></select><button class="btn main" type="button" id="mDevSend" style="width:auto">Pošalji na uređaj</button></div>
+      <div id="mUpBox" class="mbox">
+        <label for="mUpTo">Pošalji ovu listu na uređaj</label>
+        <select id="mUpTo" class="btn" style="width:100%"></select>
+        <div id="mUpNew"><label for="mUpName">Naziv liste na uređaju</label><input id="mUpName" spellcheck="false"></div>
+        <div class="hint" id="mUpWarn" hidden>Na LG, Samsung i Windows uređajima omiljeni i preimenovani kanali se kod M3U liste pamte po rednom broju. Ako je redosled kanala u novom fajlu drugačiji, mogu da pokažu pogrešne kanale.</div>
+        <button class="btn main wide" type="button" id="mUp">Dodaj na uređaj</button>
+        <div class="hint">Šalju se samo grupe sa kvačicom. Lista se čuva na serveru Dizi TV pod tajnim linkom i nije šifrovana (sadrži linkove kanala), a uređaj je koristi kao običan M3U link.</div>
+      </div>
+      <div id="mDevBox" class="mbox" hidden>
+        <label for="mDevList">Ili samo izbaci iste grupe iz druge liste koja je već na uređaju</label>
+        <div class="pw"><select id="mDevList" class="btn" style="flex:1;width:auto"></select><button class="btn" type="button" id="mDevSend" style="width:auto">Izbaci grupe</button></div>
         <div class="hint">Uređaj pamti izbačene grupe i izbacuje ih i kad se lista osveži. Šalju se samo izbačene grupe; izmene teksta ostaju samo u snimljenom fajlu.</div>
       </div>
       <div class="status" id="mstatus2" role="status"></div>
@@ -203,7 +212,7 @@ textarea{width:100%;min-height:50vh;font:13px/1.4 ui-monospace,Consolas,monospac
 
   <ol class="how">
     <li>Dizi TV na uređaju treba da bude otvoren: izmene stižu za nekoliko sekundi. Nova lista poslata dok je uređaj isključen stiže kad ga uključite (najviše 24 sata kasnije).</li>
-    <li>Sve što se šalje je šifrovano za taj uređaj. Ova stranica ništa ne čuva. Ko zna kod uređaja, može da vidi i menja njegove liste, zato ga ne delite.</li>
+    <li>Podaci o listama se šalju šifrovano i samo taj uređaj može da ih pročita. M3U fajlovi koje ubacite nisu šifrovani: čuvaju se na serveru pod tajnim linkom. Ko zna kod uređaja, može da vidi i menja njegove liste, zato ga ne delite.</li>
   </ol>
 </main>
 <script>
@@ -415,19 +424,29 @@ function renderLists(res) {
     }
     const card = el('div', { className: 'card list' + (l.enabled ? '' : ' off') }, [
       el('h2', { textContent: l.name + (l.enabled ? '' : ' (isključena)') }),
-      el('div', { className: 'meta', textContent: kind + ' · ' + host(l.url) + who }),
+      el('div', { className: 'meta', textContent: upId(l.url) ? 'M3U fajl sa ove stranice' : kind + ' · ' + host(l.url) + who }),
       el('div', { className: 'meta', textContent: l.channels + ' kanala' + (l.skip ? ' · izbačeno grupa: ' + l.skip : '') + (l.loadedAt ? ' · učitana ' + day(l.loadedAt) : '') }),
       exp,
       el('div', { className: 'row' }, [
         el('button', { className: 'btn', type: 'button', textContent: 'Izmeni', onclick: () => openForm(l) }),
         el('button', { className: 'btn', type: 'button', textContent: 'Osveži', onclick: () => act({ op: 'refresh', id: l.id }, 'Osvežavam „' + l.name + '“ na uređaju…') }),
         el('button', { className: 'btn', type: 'button', textContent: 'Uredi listu', title: 'Grupe, kanali, Favoriti, Moje grupe', onclick: () => openEditor(l) }),
-        el('button', { className: 'btn danger', type: 'button', textContent: 'Obriši', onclick: () => { if (confirm('Obrisati listu „' + l.name + '“ sa uređaja?')) act({ op: 'delete', id: l.id }, 'Brišem „' + l.name + '“…'); } }),
+        ...(upId(l.url) ? [el('button', { className: 'btn', type: 'button', textContent: 'Zameni fajl', onclick: () => { openM3u('lists', l.id); } })] : []),
+        el('button', { className: 'btn danger', type: 'button', textContent: 'Obriši', onclick: () => removeList(l) }),
       ]),
     ]);
     box.append(card);
   });
   show('lists');
+}
+/** Deletes a list from the device; for an uploaded file also asks about the copy on the server (another device may use it). */
+async function removeList(l) {
+  if (!confirm('Obrisati listu „' + l.name + '“ sa uređaja?')) return;
+  const id = upId(l.url);
+  const file = id && confirm('Obrisati i M3U fajl sa servera?\n\nU redu = obriši i fajl.\nOtkaži = fajl ostaje (izaberite ako istu listu koristi i drugi uređaj).');
+  await act({ op: 'delete', id: l.id }, 'Brišem „' + l.name + '“…');
+  if (!file || lists.some((x) => x.url === l.url)) return;
+  try { await upDelete(id); } catch (e) { status($('lstatus'), 'Lista je obrisana sa uređaja, ali fajl na serveru nije: ' + netErr(e), 'err'); }
 }
 async function act(body, text) {
   const st = $('lstatus'); const btns = document.querySelectorAll('#lists button'); btns.forEach((b) => { b.disabled = true; });
@@ -465,11 +484,12 @@ $('cf').addEventListener('submit', async (e) => {
     if (!res.ok && !res.lists) throw new Error(res.error);
     renderLists(res);
     if (!res.ok) status($('lstatus'), res.error, 'err');
+    else if (M.pendingUp) { M.pendingUp = false; openM3u('lists'); await uploadList(); }
     else if (M.pendingUrl) { const u = M.pendingUrl; M.pendingUrl = ''; viaDevice(u); }
   } catch (err) { status(st, netErr(err), 'err'); }
   finally { $('go').disabled = false; }
 });
-$('addOffline').addEventListener('click', () => openForm(null));
+$('addOffline').addEventListener('click', () => { if (M.pendingUp) { M.pendingUp = false; openM3u('connect'); uploadList(); } else openForm(null); });
 $('other').addEventListener('click', () => { dev = null; lists = []; status($('lstatus'), ''); show('connect'); });
 $('reload').addEventListener('click', () => act({ op: 'lists' }, 'Učitavam liste sa uređaja…'));
 $('add').addEventListener('click', () => openForm(null));
@@ -574,7 +594,7 @@ $('force').addEventListener('click', async () => {
   try { await send(list, st); } catch (err) { status(st, netErr(err), 'err'); } finally { formBusy(false); }
 });
 /* ---------- M3U editor: open a big M3U, drop groups, edit text, save. Works on offsets into one string, parses in slices so the page never freezes. ---------- */
-const M = { pendingUrl: '', dev: null, text: '', name: 'lista', head: 0, es: [], ee: [], eg: [], groups: [], counts: [], keep: [], editG: -1, from: 'connect', url: '' };
+const M = { pendingUrl: '', pendingUp: false, dev: null, text: '', name: 'lista', head: 0, es: [], ee: [], eg: [], groups: [], counts: [], keep: [], editG: -1, from: 'connect', url: '' };
 const NOGROUP = '(bez grupe)';
 const fmtMB = (n) => n >= 1048576 ? (n / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
 const nfmt = (n) => n.toLocaleString('sr-RS');
@@ -636,7 +656,7 @@ function m3uSummary() {
   $('msum').textContent = M.name + ': ' + nfmt(M.groups.length) + ' grupa, ' + nfmt(M.es.length) + ' kanala, ' + fmtMB(M.text.length) +
     (k.ch === M.es.length ? '' : '\nOstaje: ' + nfmt(k.gs) + ' grupa, ' + nfmt(k.ch) + ' kanala, ' + fmtMB(k.n) + ' (izbačeno ' + nfmt(M.es.length - k.ch) + ' kanala)');
   $('msum').style.whiteSpace = 'pre-line';
-  $('mSave').disabled = k.ch === 0;
+  $('mSave').disabled = k.ch === 0; if (!upBusy) $('mUp').disabled = k.ch === 0;
 }
 function shownGroups() { const q = $('mfind').value.trim().toLowerCase(); const out = []; M.groups.forEach((g, i) => { if (!q || g.toLowerCase().includes(q)) out.push(i); }); return out; }
 function renderGroups() {
@@ -674,7 +694,7 @@ async function m3uOpen(text, name) {
   await m3uParse(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text, false);
   status(st, '');
   $('mfind').value = ''; status($('mstatus2'), '');
-  M.dev = null; m3uMode();
+  M.dev = null; $('mUpName').value = M.name; m3uMode();
   $('m3uGroups').hidden = false; $('m3uText').hidden = true;
   renderGroups();
 }
@@ -683,7 +703,7 @@ function m3uMode() {
   const d = !!M.dev;
   $('m3uLoad').hidden = d; $('mText').hidden = d; $('mSave').hidden = d; $('mNew').hidden = d; $('mDevSave').hidden = !d;
   const lists2 = dev && dev.online ? lists : [];
-  $('mDevBox').hidden = d || !lists2.length;
+  $('mDevBox').hidden = d || !lists2.length; $('mUpBox').hidden = d; upTargets(lists2);
   const sel = $('mDevList'); sel.textContent = '';
   lists2.forEach((l) => sel.append(el('option', { value: l.id, textContent: l.name + ' (' + l.channels + ' kanala)' })));
 }
@@ -835,9 +855,72 @@ $('mSave').addEventListener('click', () => {
   setTimeout(() => URL.revokeObjectURL(a.href), 60000);
   status($('mstatus2'), 'Snimljeno: ' + a.download + ' (' + fmtMB(blob.size) + ')', 'ok');
 });
+/* ---------- M3U file to the device: the page stores it (gzip) on our relay under a random address, the device uses that address as an ordinary M3U link ---------- */
+let upBusy = false;
+const UP_BASE = RELAYS[0] + '/m3u/', UP_MAX = 25 * 1048576;
+/** Id of a list uploaded from this page ('' = other link). */
+function upId(url) { const u = String(url || ''); const m = u.startsWith(UP_BASE) ? /^([A-Za-z0-9]{32})\.m3u$/.exec(u.slice(UP_BASE.length)) : null; return m ? m[1] : ''; }
+function upTargets(ls) {
+  const sel = $('mUpTo'); sel.textContent = '';
+  sel.append(el('option', { value: '', textContent: 'Kao novu listu' }));
+  ls.filter((l) => upId(l.url)).forEach((l) => sel.append(el('option', { value: String(l.id), textContent: 'Zameni fajl u listi „' + l.name + '“' })));
+  sel.value = M.replaceId || ''; if (sel.selectedIndex < 0) sel.value = '';
+  upMode();
+}
+function upMode() {
+  const rep = !!$('mUpTo').value;
+  $('mUpTo').hidden = $('mUpTo').options.length < 2; $('mUpNew').hidden = rep; $('mUpWarn').hidden = !rep;
+  $('mUp').textContent = rep ? 'Zameni fajl na uređaju' : dev ? 'Dodaj na uređaj' : 'Dodaj na uređaj (upišite kod uređaja)';
+}
+$('mUpTo').addEventListener('change', () => { M.replaceId = $('mUpTo').value; upMode(); });
+async function upPut(id, blob) {
+  const gz = await new Response(blob.stream().pipeThrough(new CompressionStream('gzip'))).blob();
+  if (gz.size > UP_MAX) throw new Error('Lista je prevelika za slanje (' + fmtMB(gz.size) + ' spakovano, najviše ' + fmtMB(UP_MAX) + '). Izbacite još grupa.');
+  const r = await fetch(UP_BASE + id + '.m3u', { method: 'PUT', body: gz });
+  if (r.status === 429) throw new Error('Previše slanja sa vaše internet adrese. Pokušajte ponovo za sat vremena.');
+  if (r.status === 507) throw new Error('Na serveru nema više mesta za liste. Obrišite neku staru listu.');
+  if (!r.ok) throw new Error('Server nije sačuvao fajl: HTTP ' + r.status);
+}
+async function upDelete(id) { const r = await fetch(UP_BASE + id + '.m3u', { method: 'DELETE' }); if (!r.ok) throw new Error('HTTP ' + r.status); }
+function newId() { const a = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'; let s = ''; while (s.length < 32) for (const b of crypto.getRandomValues(new Uint8Array(48))) if (b < 248 && s.length < 32) s += a[b % 62]; return s; }
+async function uploadList() {
+  const st = $('mstatus2');
+  if (upBusy) return;
+  if (!dev) {
+    M.pendingUp = true; show('connect'); $('code').focus();
+    return status($('cstatus'), 'Upišite kod uređaja. Posle povezivanja lista se šalje sama.', 'ok');
+  }
+  if (typeof CompressionStream === 'undefined') return status(st, 'Ovaj pregledač je prestar. Probajte noviji Chrome, Edge, Firefox ili Safari.', 'err');
+  const parts = m3uParts(false);
+  if (!parts.some((p) => p.includes('#EXTINF'))) return status(st, 'U listi nema kanala (#EXTINF redova).', 'err');
+  const old = $('mUpTo').value ? lists.find((l) => String(l.id) === $('mUpTo').value) : null;
+  if (old && !confirm('Zameniti fajl u listi „' + old.name + '“? Stari fajl se briše sa servera.')) return;
+  const name = $('mUpName').value.trim() || M.name;
+  upBusy = true; $('mUp').disabled = true;
+  try {
+    const id = old ? upId(old.url) : newId();
+    status(st, 'Šaljem fajl na server…');
+    await upPut(id, new Blob(parts));
+    const text = 'Fajl je na serveru. Uređaj učitava listu…', wait = (s) => status(st, text + ' ' + s + ' s');
+    status(st, text);
+    const list = { type: 'm3u', name, url: UP_BASE + id + '.m3u', epgUrl: '', backups: [] };
+    if (!old && !dev.online) return await sendLegacy(list, st);
+    const res = await request(old ? { op: 'refresh', id: old.id } : { op: 'add', list }, 300000, wait);
+    if (!res) return status(st, old ? 'Fajl je zamenjen, ali se uređaj nije javio. Otvorite Dizi TV i osvežite listu.' : 'Lista je poslata, ali se uređaj još nije javio. Stići će čim se Dizi TV otvori (najviše 24 sata). Ne šaljite je ponovo.', 'ok');
+    if (!res.ok) {
+      if (!old) await upDelete(id).catch(() => {});
+      return status(st, 'Uređaj javlja: ' + res.error, 'err');
+    }
+    M.replaceId = '';
+    renderLists(res);
+    status($('lstatus'), res.msg || 'Gotovo.', 'ok');
+  } catch (e) { status(st, netErr(e), 'err'); }
+  finally { upBusy = false; $('mUp').disabled = false; }
+}
+$('mUp').addEventListener('click', uploadList);
 $('mNew').addEventListener('click', () => { Object.assign(M, { text: '', es: [], ee: [], eg: [], groups: [], counts: [], keep: [] }); $('m3uGroups').hidden = true; status($('mstatus'), ''); $('mgroups').textContent = ''; });
-function openM3u(from) {
-  M.from = from;
+function openM3u(from, replaceId) {
+  M.from = from; M.replaceId = replaceId == null ? '' : String(replaceId); M.pendingUp = false; M.pendingUrl = '';
   if (M.dev) { Object.assign(M, { dev: null, groups: [], counts: [], keep: [] }); $('m3uGroups').hidden = true; }
   m3uMode(); if (!M.groups.length) $('m3uGroups').hidden = true;
   show('m3u');
